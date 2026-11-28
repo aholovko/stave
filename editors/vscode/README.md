@@ -16,7 +16,8 @@ The extension starts `stave lsp --stdio`. If `stave` is not on VS Code's `PATH`,
 ## Using STAVE
 
 STAVE analyses the saved package. Editing a file clears its diagnostics until you save it; changes to other Go files in
-the package also trigger analysis. Exact findings appear as warnings and advisory (model) findings as information.
+the package also trigger analysis. Rule-based findings appear as warnings and advisory (model) findings as
+information.
 
 The **STAVE** status bar item describes the active Go file. Hover for findings, coverage and model details; click to
 open the **STAVE** output channel.
@@ -24,7 +25,7 @@ open the **STAVE** output channel.
 | Status | Meaning |
 |--------|---------|
 | `starting` / `pending` | Waiting for the server or this file's analysis. |
-| `running` | Exact results are ready; model analysis is still running. |
+| `running` | Rule-based results are ready; model analysis is still running. |
 | `complete` | Analysis has finished. Check findings and coverage. |
 | `buffer differs from the saved file` | Save the file to analyse it. |
 | `not analysed` | The file is outside the analysis targets; the reason is shown. |
@@ -32,7 +33,9 @@ open the **STAVE** output channel.
 | `server not running` | Check the output channel and `stave.serverPath`. |
 
 `not judged` means a class or candidate was not checked for this file. A `complete` status alone does not mean the file
-is clean. If the buffer mismatch remains after saving, check the file's encoding or byte order mark.
+is clean. A class that does not apply to the file is left out unless candidates or an error were reported for it: TF
+applies to test files, the other classes to the rest. If the buffer mismatch remains after saving, check the file's
+encoding or byte order mark.
 
 To switch models, run `stave model use ID`. The next save uses the selected model without restarting VS Code.
 
@@ -44,6 +47,15 @@ To switch models, run `stave model use ID`. The next save uses the selected mode
 | `stave.serverArgs` | `["lsp", "--stdio"]` | Server arguments: `lsp`, optional flags, then `--stdio`. |
 
 Changing either setting restarts the server. Run `stave lsp -h` for available flags.
+
+To also get model suggestions for P1–P3, select the `all`
+[check routing](https://github.com/aholovko/stave#check-routing):
+
+```json
+{
+  "stave.serverArgs": ["lsp", "--check-routing", "all", "--stdio"]
+}
+```
 
 ## Development
 

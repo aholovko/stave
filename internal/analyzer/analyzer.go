@@ -1,4 +1,4 @@
-// Package analyzer reports P1, P2 and P3 using exact checks.
+// Package analyzer reports P1, P2 and P3 using rule-based checks.
 // Conservative checks avoid reporting ambiguous cases as violations.
 package analyzer
 
@@ -12,7 +12,7 @@ import (
 	"github.com/aholovko/stave/internal/span"
 )
 
-// rules contains the three supported exact checks in a fixed order so errors are reproducible.
+// rules contains the three supported checks in a fixed order so errors are reproducible.
 var rules = []struct {
 	class string
 	run   func(*scan)

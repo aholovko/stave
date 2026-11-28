@@ -17,8 +17,8 @@ func targeted(role string) bool {
 	return role == diag.RoleTarget || role == diag.RoleTestTarget
 }
 
-// Advise adds advisory results to copies of the exact reports. reps[i] must
-// correspond to snaps[i]; exact results remain unchanged. Missing coverage is
+// Advise adds advisory results to copies of the rule-based reports. reps[i] must
+// correspond to snaps[i]; rule-based results remain unchanged. Missing coverage is
 // unsupported, and an invalid exchange is an error, so neither can appear as a
 // checked negative.
 func (c Config) Advise(ctx context.Context, snaps []*pkgsnap.Snapshot, reps []diag.PackageReport) []diag.PackageReport {
@@ -86,7 +86,7 @@ func providerName(p advisory.Provider) string {
 	return "custom"
 }
 
-// Copy the slices that advice mutates so callers can retain the exact report.
+// Copy the slices that advice mutates so callers can retain the rule-based report.
 func clone(rep diag.PackageReport) diag.PackageReport {
 	rep.Files = slices.Clone(rep.Files)
 	for i := range rep.Files {
@@ -144,6 +144,7 @@ func merge(f *diag.FileReport, digest string, b advisory.Bound, served []string,
 			continue
 		}
 		c.Status, c.Reason, c.Items = diag.StatusChecked, "", []diag.CoverageItem{}
+		c.Reported = reported(b, c.Class)
 		switch {
 		case !slices.Contains(served, c.Class):
 			c.Status, c.Reason = diag.StatusUnsupported, fmt.Sprintf("backend %s does not serve this class", backend.ID)
@@ -163,6 +164,15 @@ func merge(f *diag.FileReport, digest string, b advisory.Bound, served []string,
 		}
 	}
 	sort.SliceStable(f.Diagnostics, func(i, j int) bool { return f.Diagnostics[i].Span.Start < f.Diagnostics[j].Span.Start })
+}
+
+// reported says whether the backend reported a candidate of class for this file: a prediction or a withheld count.
+// It is asked before the package context is checked, so a candidate whose answer is then refused still counts.
+func reported(b advisory.Bound, class string) bool {
+	if b.Record != nil && len(b.Record.Withheld[class]) > 0 {
+		return true
+	}
+	return slices.ContainsFunc(b.Predictions, func(p advisory.Prediction) bool { return p.Class == class })
 }
 
 // Unjudged candidates lower coverage without discarding supported findings.

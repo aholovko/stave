@@ -21,7 +21,7 @@ pipeline accesses the runtime through `advisory.Provider` in `internal/advisory`
 | Component | Location | Responsibility |
 | --- | --- | --- |
 | Commands | `cmd/stave` | Commands, installation management and model selection. |
-| Analysis pipeline | `internal/harness`, `internal/pkgsnap`, `internal/analyzer`, `internal/instance`, `internal/diag` | Snapshot saved packages, run exact checks and combine findings with coverage information. |
+| Analysis pipeline | `internal/harness`, `internal/pkgsnap`, `internal/analyzer`, `internal/instance`, `internal/diag` | Snapshot saved packages, run rule-based checks and combine findings with coverage information. |
 | Language server | `internal/lsp` | Adapt analysis results to editor diagnostics and status updates. |
 | Structural selector | `internal/structural`, `internal/tfcand`, `internal/tfsentry` | Select candidates and extract the structure used by the inference runtime. |
 | Installation/configuration | `internal/app`, `internal/models`, `internal/runtime` | Configuration, model bundles and the Python environment installed from the embedded payload. |
@@ -30,13 +30,14 @@ pipeline accesses the runtime through `advisory.Provider` in `internal/advisory`
 
 ## Analysis flow
 
-1. Read a snapshot of the saved package and run exact checks for P1, P2 and P3.
+1. Read a snapshot of the saved package and run rule-based checks for P1, P2 and P3.
 2. Send the target file paths and source hashes to the advisory provider. The Python runtime loads the selected model
-   and uses the selector to prepare candidates for inference.
+   and uses the selector to prepare candidates for inference: by default TF in test files and DC and RP in other
+   files, and also P1, P2 and P3 with `--check-routing all`.
 3. Validate the response against the source hashes and required package context, then add advisory findings to the
-   report. Exact findings remain available if inference is disabled or fails.
+   report. Rule-based findings remain available if inference is disabled or fails.
 
-Coverage is reported for each target file, class and analysis type (`exact` or `advisory`):
+Coverage is reported for each target file, class and analysis type (`rule` or `advisory`):
 
 | Status | Meaning |
 | --- | --- |
@@ -45,13 +46,16 @@ Coverage is reported for each target file, class and analysis type (`exact` or `
 | `disabled` | Advisory analysis did not run. |
 | `error` | Analysis failed for the class or some of its candidates. |
 
-Exact checks apply conservative rules. For example, P2 requires unaliased `errors` or `fmt` imports and no conflicting
+The rules are conservative. For example, P2 requires unaliased `errors` or `fmt` imports and no conflicting
 declarations. A known exclusion is a checked negative for that rule; missing package evidence is `unsupported`.
 Findings from candidates that were checked remain available when other candidates could not be judged.
+With the default `--check-routing split`, the model does not serve P1, P2 and P3: after a successful exchange their
+advisory coverage is `unsupported`. If advisory analysis did not run or the exchange failed, it is `disabled` or
+`error`, as for the other classes.
 
-The language server analyses files when they are opened or saved, and when sibling files change. It publishes exact
-findings first and adds advisory findings when they arrive. Editing a buffer clears its diagnostics until it matches the
-saved file again; results for an older document or package snapshot are discarded.
+The language server analyses files when they are opened or saved, and when sibling files change. It publishes
+rule-based findings first and adds advisory findings when they arrive. Editing a buffer clears its diagnostics until
+it matches the saved file again; results for an older document or package snapshot are discarded.
 
 ## Contracts
 
@@ -88,5 +92,5 @@ the next `check` run or editor save. The `-model ID` flag overrides it for one i
 `config.json` also holds `threads` (CPU thread count), `advisory_timeout` (default `180s`) and `tests` (whether to
 analyse test files, default `true`).
 
-If the model or runtime is unavailable, exact checks still run and coverage explains why advisory analysis is disabled.
-Each bundle specifies its model variant: B uses the flat model, while F and S use the structural model.
+If the model or runtime is unavailable, rule-based checks still run and coverage explains why advisory analysis is
+disabled. Each bundle specifies its model variant: B uses the flat model, while F and S use the structural model.

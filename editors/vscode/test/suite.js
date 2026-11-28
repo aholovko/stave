@@ -11,16 +11,10 @@ const path = require('node:path');
 const vscode = require('vscode');
 
 const { eventually } = require('./eventually.js');
+const { assertJudged } = require('./judged.js');
 
 const severities = ['Error', 'Warning', 'Information', 'Hint'];
 const codes = /^(P[1-3]|TF|DC|RP|coverage)$/;
-// The classes each file has candidates for; the backend must report a positive count for each.
-const judged = {
-  'demo.go': ['P1', 'P2', 'P3', 'DC', 'RP'],
-  'demo_test.go': ['TF'],
-  'external_test.go': ['TF'],
-  'incomplete_test.go': ['TF'],
-};
 
 function span({ start, end }) {
   return `${start.line}:${start.character}-${end.line}:${end.character}`;
@@ -126,12 +120,7 @@ async function scenario(context, step, shared) {
         await vscode.window.showTextDocument(documents[name]);
         await vscode.commands.executeCommand('workbench.action.files.save');
       };
-      const counted = (status) => {
-        for (const id of judged[name]) {
-          const count = new RegExp(`^${id}: [1-9]\\d* candidates? reported`, 'm');
-          assert.match(status.tooltip, count, `no ${id} candidates in:\n${status.tooltip}`);
-        }
-      };
+      const counted = (status) => assertJudged(name, status.tooltip);
       const first = await finished(() => documents[name], `a complete status for ${name}`, opened, counted);
       return { trigger: 'open, show and save', first, reported: observe(documents[name]) };
     });

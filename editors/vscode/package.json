@@ -2,7 +2,7 @@
   "name": "stave-vscode",
   "displayName": "STAVE",
   "description": "On-save STAVE diagnostics for Go packages, served by stave lsp.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "publisher": "stave",
   "license": "Apache-2.0",
   "repository": {
@@ -57,7 +57,7 @@
     "test": "node test/run.js",
     "vscode:prepublish": "npm run bundle",
     "package": "node -e \"require('node:fs').mkdirSync('../../dist', { recursive: true })\" && vsce package --out ../../dist/",
-    "test:unit": "node --test test/client.test.js test/eventually.test.js test/runner.test.js test/package.test.js"
+    "test:unit": "node --test test/client.test.js test/eventually.test.js test/judged.test.js test/runner.test.js test/package.test.js"
   },
   "dependencies": {
     "vscode-languageclient": "9.0.1"

@@ -4,6 +4,7 @@ The fixture copy stays outside `testdata` so the TF path gate permits it.
 """
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +59,7 @@ def test_one_request_gets_one_response_bound_to_the_served_rows(
     request = _request(
         demo, inside, outside, stale, absent, shas={stale: "0" * 64, absent: "1" * 64}
     )
-    response = _respond(bundles, arm, request, trace_dir=trace)
+    response = _respond(bundles, arm, request, check_routing="all", trace_dir=trace)
     manifest = bundles[arm][0]
 
     assert response["schema"] == "stave-advisory-v1" and response["classes"] == TASKS
@@ -132,6 +133,62 @@ def test_one_request_gets_one_response_bound_to_the_served_rows(
     assert len(served) == len(response["predictions"]), (
         "every served row with a span is reported"
     )
+
+
+def _recording_selector(directory: Path) -> tuple[list[str], Path]:
+    """Return a selector command that records the task of every call, and the file it records them in."""
+    script, calls = directory / "selector.py", directory / "calls.txt"
+    script.write_text(
+        "import subprocess\n"
+        "import sys\n"
+        "calls, *command = sys.argv[1:]\n"
+        "with open(calls, 'a', encoding='utf-8') as out:\n"
+        "    out.write(command[command.index('--task') + 1] + '\\n')\n"
+        "sys.exit(subprocess.run(command).returncode)\n",
+        encoding="utf-8",
+    )
+    return [sys.executable, str(script), str(calls), *selector()], calls
+
+
+def test_split_routing_runs_the_selector_for_tf_dc_and_rp_only(
+    tmp_path: Path, bundles: dict[str, Any]
+) -> None:
+    pkg = copy_fixture_package(tmp_path)
+    request = _request(pkg / "demo.go", pkg / "demo_test.go")
+    manifest, loaded = bundles["S"]
+    responses, selected = {}, {}
+    for mode in ("all", "split"):
+        directory = tmp_path / mode
+        directory.mkdir()
+        command, calls = _recording_selector(directory)
+        responses[mode] = backend.respond(
+            request,
+            loaded=loaded,
+            manifest=manifest,
+            selector=command,
+            check_routing=mode,
+        )
+        selected[mode] = sorted(calls.read_text(encoding="utf-8").split())
+
+    # One selector call per file and class: five classes for demo.go and TF for the test file.
+    assert selected["all"] == ["DC", "P1", "P2", "P3", "RP", "TF"]
+    assert selected["split"] == ["DC", "RP", "TF"]
+    # Without a mode the runtime serves as under `split`.
+    assert _respond(bundles, "S", request)["classes"] == ["TF", "DC", "RP"]
+
+    everything, split = responses["all"], responses["split"]
+    assert everything["classes"] == TASKS and split["classes"] == ["TF", "DC", "RP"]
+    package, test = split["files"]
+    assert package["status"] == "checked" and package["classes"] == ["DC", "RP"]
+    assert package["withheld"] == {"DC": {"selector withheld: no_prose": 1}}
+    # P2 is not served, so no package context is certified.
+    assert "context" not in package
+    assert test["status"] == "checked" and test["classes"] == ["TF"]
+    # TF, DC and RP get the same predictions in both modes.
+    kept = [p for p in everything["predictions"] if p["class"] in ("TF", "DC", "RP")]
+    assert {p["class"] for p in kept} == {"TF", "DC", "RP"}
+    assert split["predictions"] == kept
+    assert split["backend"] == everything["backend"]
 
 
 def test_a_test_file_under_a_testdata_directory_is_unsupported_by_the_tf_gate(

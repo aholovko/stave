@@ -695,7 +695,7 @@ const complete = (document, version = document.version) => ({
   version,
   state: 'complete',
   summary: 'no findings; TF: 0 candidates reported',
-  detail: ['P1–P3 exact: no findings', 'TF: 0 candidates reported (test functions with a failure message)'],
+  detail: ['TF: 0 candidates reported (test functions with a failure message)'],
 });
 
 test('shows the server status of the active Go document at its current version, with the detail as tooltip', async () => {

@@ -70,7 +70,7 @@ func TestAFileTheAnalyzerCannotBindReportsErrorCoverageNotSilence(t *testing.T) 
 		"demo.go":  "package demo\n\nvar count int = 1\n",
 		"other.go": "package demo\n\nvar other_name = 2\n",
 	})
-	snap, _, err := Config{Build: testBuild}.Exact(dir, nil)
+	snap, _, err := Config{Build: testBuild}.Rules(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,12 +87,12 @@ func TestAFileTheAnalyzerCannotBindReportsErrorCoverageNotSilence(t *testing.T) 
 	if len(f.Diagnostics) != 0 {
 		t.Errorf("diagnostics = %+v, want none from an unbindable file", f.Diagnostics)
 	}
-	for _, class := range diag.ExactClasses {
+	for _, class := range diag.RuleClasses {
 		if c := coverageOf(t, f, class); c.Status != diag.StatusError || c.Reason == "" {
 			t.Errorf("%s coverage = %s (%q), want error with a reason", class, c.Status, c.Reason)
 		}
 	}
-	if got := found(fileReport(t, rep, "other.go"), diag.OriginExact); got == "" {
+	if got := found(fileReport(t, rep, "other.go"), diag.OriginRule); got == "" {
 		t.Error("one unbindable file must not silence its siblings")
 	}
 }

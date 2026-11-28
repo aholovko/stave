@@ -223,13 +223,13 @@ func CheckBundle(ctx context.Context, dataDir, bundleDir string) error {
 	return nil
 }
 
-// Argv returns the backend command, using this binary as the structural selector.
-func Argv(dataDir, bundleDir, selfExe string, threads *int) ([]string, error) {
+// Argv returns the backend command, using this binary as the structural selector; routing is "split" or "all".
+func Argv(dataDir, bundleDir, selfExe, routing string, threads *int) ([]string, error) {
 	py, err := Python(dataDir)
 	if err != nil {
 		return nil, err
 	}
-	argv := []string{py, "-I", "-m", "stave_infer", "serve", "--bundle", bundleDir, "--selector", selfExe}
+	argv := []string{py, "-I", "-m", "stave_infer", "serve", "--bundle", bundleDir, "--selector", selfExe, "--check-routing", routing}
 	if threads != nil {
 		argv = append(argv, "--threads", strconv.Itoa(*threads))
 	}

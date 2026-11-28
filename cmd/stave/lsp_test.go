@@ -30,7 +30,7 @@ import (
 	"github.com/aholovko/stave/internal/pkgsnap"
 )
 
-// editorFixture is an authored package file with one finding of each exact class. The comment before the P2 literal
+// editorFixture is an authored package file with one finding of each rule class. The comment before the P2 literal
 // holds é and 😀, so byte, UTF-16 and UTF-32 columns differ on that line.
 const editorFixture = `// Package demo is the authored fixture of the STAVE editor integration test.
 package demo
@@ -467,7 +467,7 @@ var (
 	header = site{"DC", "// Package demo is the authored fixture of the STAVE editor integration test.", 0, 0}
 )
 
-var exactSites = []site{p1, p2, p3}
+var ruleSites = []site{p1, p2, p3}
 
 var learned = map[string]bool{"TF": true, "DC": true, "RP": true}
 
@@ -525,12 +525,12 @@ func expectFindings(t *testing.T, text, enc string, sites ...site) string {
 	return strings.Join(items, "; ")
 }
 
-// Exact and learned findings share codes, so their messages must distinguish the origin.
+// Rule-based and learned findings share codes, so their messages must distinguish the origin.
 func expectOrigins(t *testing.T, p published) {
 	t.Helper()
 	for _, d := range p.Diagnostics {
-		exact := d.Severity == 2
-		if exact && !strings.HasSuffix(d.Message, " (exact)") || !exact && !strings.Contains(d.Message, " (advisory: ") {
+		byRule := d.Severity == 2
+		if byRule && !strings.HasSuffix(d.Message, " (rule)") || !byRule && !strings.Contains(d.Message, " (advisory: ") {
 			t.Errorf("%s message %q does not name its origin", d.Code, d.Message)
 		}
 	}
@@ -560,7 +560,7 @@ func TestLSPReportsSavedFindingsInTheNegotiatedEncoding(t *testing.T) {
 			c.open(uri, editorFixture, 1)
 			p, _ := c.publish(uri, "diagnostics for version 1", hasVersion(1))
 
-			if got, want := findings(p), expectFindings(t, editorFixture, tc.want, exactSites...); got != want {
+			if got, want := findings(p), expectFindings(t, editorFixture, tc.want, ruleSites...); got != want {
 				t.Errorf("published %s\nwant      %s", got, want)
 			}
 			for _, d := range p.Diagnostics {
@@ -592,7 +592,7 @@ func TestLSPClearsWhileDirtyAndReportsTheSavedSourceAgain(t *testing.T) {
 
 	// Undoing it makes the buffer the saved source again, without a save.
 	c.change(uri, editorFixture, 3)
-	if p, _ := c.publish(uri, "diagnostics for version 3", hasVersion(3)); findings(p) != expectFindings(t, editorFixture, "utf-16", exactSites...) {
+	if p, _ := c.publish(uri, "diagnostics for version 3", hasVersion(3)); findings(p) != expectFindings(t, editorFixture, "utf-16", ruleSites...) {
 		t.Errorf("restored buffer: published %s", findings(p))
 	}
 
@@ -604,7 +604,7 @@ func TestLSPClearsWhileDirtyAndReportsTheSavedSourceAgain(t *testing.T) {
 	}
 	c.save(uri)
 	p, _ := c.publish(uri, "diagnostics after the save", func(p published) bool { return len(p.Diagnostics) > 0 })
-	if p.Version == nil || *p.Version != 4 || findings(p) != expectFindings(t, edited, "utf-16", exactSites...) {
+	if p.Version == nil || *p.Version != 4 || findings(p) != expectFindings(t, edited, "utf-16", ruleSites...) {
 		t.Errorf("after the save: version %v, published %s", p.Version, findings(p))
 	}
 	if p.Version != nil && *p.Version != 4 {
@@ -625,7 +625,7 @@ func TestLSPReanalysesOpenDocumentsWhenSiblingsChange(t *testing.T) {
 		c.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": []map[string]any{{"uri": fileURI(sibling), "type": kind}}})
 	}
 	withoutP2 := expectFindings(t, editorFixture, "utf-16", p1, p3)
-	withP2 := expectFindings(t, editorFixture, "utf-16", exactSites...)
+	withP2 := expectFindings(t, editorFixture, "utf-16", ruleSites...)
 
 	if err := os.WriteFile(sibling, []byte("package demo\n\nfunc errors() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -662,7 +662,7 @@ func TestLSPDropsAnAdvisoryResultForARevisionThatMovedOn(t *testing.T) {
 	c.initialize(nil)
 
 	c.open(uri, editorFixture, 1)
-	c.publish(uri, "exact diagnostics for version 1", hasVersion(1))
+	c.publish(uri, "rule-based diagnostics for version 1", hasVersion(1))
 	waitFor(t, filepath.Join(gates, shaOf(editorFixture)+".waiting"))
 
 	// Supersede the first exchange while it is still blocked.
@@ -672,7 +672,7 @@ func TestLSPDropsAnAdvisoryResultForARevisionThatMovedOn(t *testing.T) {
 	}
 	c.change(uri, edited, 2)
 	c.save(uri)
-	c.publish(uri, "exact diagnostics for version 2", hasVersion(2))
+	c.publish(uri, "rule-based diagnostics for version 2", hasVersion(2))
 
 	// Release the stale response first to expose any premature diagnostic or completion publication.
 	release(t, filepath.Join(gates, shaOf(editorFixture)))
@@ -709,13 +709,13 @@ func TestLSPDropsAnInFlightResultOfAClosedDocumentInstance(t *testing.T) {
 	c := startLSP(t, "-goos", "linux", "-goarch", "amd64", "-advisory", "command", "-advisory-cmd", helperArgv(t, "gated", gates))
 	c.initialize(nil)
 	c.open(uri, editorFixture, 1)
-	c.publish(uri, "exact diagnostics for version 1", hasVersion(1))
+	c.publish(uri, "rule-based diagnostics for version 1", hasVersion(1))
 	waitFor(t, filepath.Join(gates, shaOf(editorFixture)+".waiting"))
 
 	// Keep the old exchange in flight across close and reopen.
 	c.close(uri)
 	c.open(uri, editorFixture, 1)
-	c.publish(uri, "exact diagnostics for the reopened document", hasVersion(1))
+	c.publish(uri, "rule-based diagnostics for the reopened document", hasVersion(1))
 	if st, _ := c.status(uri, "running status for the reopened document", statusFor(1, "")); st.State != "running" {
 		t.Errorf("reopened document: status = %+v, want running", st)
 	}
@@ -768,11 +768,11 @@ func TestLSPAdvisesTheCurrentVersionAfterASameTextVersionBump(t *testing.T) {
 	c := startLSP(t, "-goos", "linux", "-goarch", "amd64", "-advisory", "command", "-advisory-cmd", helperArgv(t, "gated", gates))
 	c.initialize(nil)
 	c.open(uri, editorFixture, 1)
-	c.publish(uri, "exact diagnostics for version 1", hasVersion(1))
+	c.publish(uri, "rule-based diagnostics for version 1", hasVersion(1))
 	waitFor(t, filepath.Join(gates, shaOf(editorFixture)+".waiting"))
 
 	c.change(uri, editorFixture, 2)
-	c.publish(uri, "exact diagnostics for version 2", hasVersion(2))
+	c.publish(uri, "rule-based diagnostics for version 2", hasVersion(2))
 
 	release(t, filepath.Join(gates, shaOf(editorFixture)))
 	p, _ := c.publish(uri, "advisory diagnostics for version 2", func(p published) bool { return strings.Contains(findings(p), "DC") })
@@ -894,20 +894,160 @@ func TestLSPPublishesTFAdviceOnASavedTestFileOnlyWithTests(t *testing.T) {
 		return hasVersion(1)(p) && strings.Contains(findings(p), "TF")
 	})
 	done, _ := c.status(uri, "the final status for version 1", statusFor(1, "complete"))
-	if !strings.Contains(done.Summary, "1 finding") || !strings.Contains(done.Summary, "TF: 1 candidate reported, 1 advised") ||
-		!strings.Contains(done.Summary, "P1 P2 P3 exact not judged") {
-		t.Errorf("summary %q, want the TF outcome and the unjudged exact classes", done.Summary)
+	// Only TF applies to a test file, so the other classes are not reported as unjudged.
+	if want := "1 finding; TF: 1 candidate reported, 1 advised"; done.Summary != want {
+		t.Errorf("summary %q\nwant    %q", done.Summary, want)
+	}
+	if detail := strings.Join(done.Detail, "\n"); strings.Contains(detail, "P1") || strings.Contains(detail, "DC") {
+		t.Errorf("detail %q names classes that do not apply to a test file", done.Detail)
 	}
 	var tf []string
 	for _, d := range p.Diagnostics {
-		if d.Code == "TF" {
-			tf = append(tf, fmt.Sprintf("%d:%d-%d:%d", d.Range.Start.Line, d.Range.Start.Character, d.Range.End.Line, d.Range.End.Character))
+		if d.Code != "TF" {
+			t.Errorf("published %s %q for a test file, want the TF finding only", d.Code, d.Message)
+			continue
 		}
+		tf = append(tf, fmt.Sprintf("%d:%d-%d:%d", d.Range.Start.Line, d.Range.Start.Character, d.Range.End.Line, d.Range.End.Character))
 	}
 	if strings.Join(tf, " ") != "6:1-6:18" {
 		t.Errorf("TF findings at %v, want the recorded span at 6:1-6:18", tf)
 	}
 	c.stop()
+}
+
+// A candidate that could not be judged is reported; a class that does not apply to the file, or that the backend does
+// not serve, is not.
+func TestLSPReportsOnlyTheGapsThatConcernTheFile(t *testing.T) {
+	dir := writePkg(t, map[string]string{"demo.go": editorFixture})
+	uri := fileURI(filepath.Join(dir, "demo.go"))
+	recorded := filepath.Join(t.TempDir(), "recorded.json")
+	recording := fmt.Sprintf(`{"schema":"stave-advisory-v1","backend":{"id":"split-fixture","digest":"0","detail":"authored"},`+
+		`"classes":["TF","DC","RP"],"files":[{"sha256":%q,"status":"checked","reason":null,"classes":["DC","RP"]}],`+
+		`"predictions":[{"class":"DC","sha256":%q,"span":{"start":0,"end":%d},"coverage":"unsupported","advice":null,"score":null,"reason":"over the input budget"}]}`,
+		shaOf(editorFixture), shaOf(editorFixture), len(header.needle))
+	if err := os.WriteFile(recorded, []byte(recording), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := startLSP(t, "-goos", "linux", "-goarch", "amd64", "-advisory", "recorded", "-advisory-recorded", recorded)
+	c.initialize(nil)
+	c.open(uri, editorFixture, 1)
+
+	done, seen := c.status(uri, "the final status for version 1", statusFor(1, "complete"))
+	if want := "3 findings; DC: 1 candidate reported, 0 advised, 1 not judged; RP: 0 candidates reported"; done.Summary != want {
+		t.Errorf("summary %q\nwant    %q", done.Summary, want)
+	}
+	var last published
+	for _, msg := range seen {
+		var p published
+		if msg.Method == "textDocument/publishDiagnostics" && json.Unmarshal(msg.Params, &p) == nil && p.URI == uri {
+			last = p
+		}
+		var log struct{ Message string }
+		if msg.Method == "window/logMessage" && json.Unmarshal(msg.Params, &log) == nil {
+			for _, class := range []string{"P1", "P2", "P3"} {
+				if strings.Contains(log.Message, class) {
+					t.Errorf("logged %q about %s, which the backend does not serve", log.Message, class)
+				}
+			}
+		}
+	}
+	var notes []string
+	for _, d := range last.Diagnostics {
+		if d.Code == "coverage" {
+			notes = append(notes, d.Message)
+		}
+	}
+	want := fmt.Sprintf("not judged: DC advisory unsupported: 1 candidate(s) could not be judged [bytes [0,%d): over the input budget]", len(header.needle))
+	if len(last.Diagnostics) != 4 || !slices.Equal(notes, []string{want}) {
+		t.Errorf("published %s with notes %q\nwant the three rule-based findings and the note %q", findings(last), notes, want)
+	}
+	c.stop()
+}
+
+// Only TF applies to a test file. For another class the editor shows what the backend reported there: a candidate,
+// with or without a span, or an error of the answer or of the whole file. A candidate counts even if its answer is
+// refused for lack of a package context. A class that the backend only declares is left out.
+func TestLSPKeepsWhatTheBackendReportsForAClassThatDoesNotApplyToTheFile(t *testing.T) {
+	const test = "package demo\n\nimport \"testing\"\n\nfunc TestInside(t *testing.T) {\n\tt.Error(\"inside\")\n}\n"
+	start := strings.Index(test, `t.Error("inside")`)
+	end := start + len(`t.Error("inside")`)
+	candidate := func(class string) string {
+		return fmt.Sprintf(`{"class":%q,"sha256":%q,"span":{"start":%d,"end":%d},"coverage":"unsupported","advice":null,"score":null,"reason":"over the input budget"}`,
+			class, shaOf(test), start, end)
+	}
+	for name, tc := range map[string]struct {
+		declared, record, predictions string
+		state, summary, note          string
+	}{
+		"a candidate": {
+			declared: `"DC"`, record: `"status":"checked","reason":null,"classes":["DC"]`, predictions: candidate("DC"),
+			state: "complete", summary: "no findings; DC: 1 candidate reported, 0 advised, 1 not judged",
+			note: fmt.Sprintf("not judged: DC advisory unsupported: 1 candidate(s) could not be judged [bytes [%d,%d): over the input budget]", start, end),
+		},
+		"a withheld candidate": {
+			declared: `"DC"`, record: `"status":"checked","reason":null,"classes":["DC"],"withheld":{"DC":{"selector withheld: no_prose":1}}`,
+			state: "complete", summary: "no findings; DC: 1 candidate reported, 0 advised, 1 not judged",
+			note: "not judged: DC advisory unsupported: 1 candidate(s) could not be judged [selector withheld: no_prose]",
+		},
+		"an answer without a package context": {
+			declared: `"P2"`, record: `"status":"checked","reason":null,"classes":["P2"]`, predictions: candidate("P2"),
+			state: "complete", summary: "no findings; P2 not judged",
+			note: "not judged: P2 advisory unsupported: backend fixture stated no package context for this source",
+		},
+		"an answer under another package context": {
+			declared: `"P2"`, record: `"status":"checked","reason":null,"classes":["P2"],"context":"0000"`,
+			state: "failed", summary: "no findings; P2 error",
+			note: "not judged: P2 advisory error: backend fixture judged this source under package context 0000, not the reported ",
+		},
+		"a failed file record": {
+			declared: `"DC"`, record: `"status":"error","reason":"selector exited 1"`,
+			state: "failed", summary: "no findings; DC error",
+			note: "not judged: DC advisory error: selector exited 1",
+		},
+		"a class declared without candidates": {
+			declared: `"TF","P2"`, record: `"status":"checked","reason":null,"classes":["TF","P2"]`,
+			state: "complete", summary: "no findings; TF: 0 candidates reported",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := writePkg(t, map[string]string{"demo.go": editorFixture, "demo_test.go": test})
+			uri := fileURI(filepath.Join(dir, "demo_test.go"))
+			recorded := filepath.Join(t.TempDir(), "recorded.json")
+			recording := fmt.Sprintf(`{"schema":"stave-advisory-v1","backend":{"id":"fixture","digest":"0","detail":"authored"},"classes":[%s],`+
+				`"files":[{"sha256":%q,%s}],"predictions":[%s]}`, tc.declared, shaOf(test), tc.record, tc.predictions)
+			if err := os.WriteFile(recorded, []byte(recording), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			c := startLSP(t, "-goos", "linux", "-goarch", "amd64", "-tests", "-advisory", "recorded", "-advisory-recorded", recorded)
+			c.initialize(nil)
+			c.open(uri, test, 1)
+
+			st, seen := c.status(uri, "the final status for version 1", statusFor(1, tc.state))
+			if st.Summary != tc.summary {
+				t.Errorf("summary %q\nwant    %q", st.Summary, tc.summary)
+			}
+			var last published
+			for _, msg := range seen {
+				var p published
+				if msg.Method == "textDocument/publishDiagnostics" && json.Unmarshal(msg.Params, &p) == nil && p.URI == uri {
+					last = p
+				}
+			}
+			var notes []string
+			for _, d := range last.Diagnostics {
+				notes = append(notes, d.Message)
+			}
+			switch {
+			case tc.note == "":
+				if len(notes) != 0 {
+					t.Errorf("published %q, want no note", notes)
+				}
+			case len(notes) != 1 || !strings.HasPrefix(notes[0], tc.note):
+				t.Errorf("published %q\nwant one note starting %q", notes, tc.note)
+			}
+			c.stop()
+		})
+	}
 }
 
 // An empty diagnostic set still needs explicit completion and zero-candidate coverage.
@@ -1065,8 +1205,8 @@ func TestLSPRetriesAFailedAdvisoryExchangeOnAnUnchangedSave(t *testing.T) {
 	}
 }
 
-// Unjudged exact coverage must not make "no findings" look like a clean result.
-func TestLSPNamesTheExactClassesItDidNotJudge(t *testing.T) {
+// Unjudged rule coverage must not make "no findings" look like a clean result.
+func TestLSPNamesTheRuleClassesItDidNotJudge(t *testing.T) {
 	const source = "package demo\n\nvar Limit = 3\n"
 	dir := writePkg(t, map[string]string{"demo.go": source, "broken.go": "package demo\n\nfunc Broken( {\n"})
 	uri := fileURI(filepath.Join(dir, "demo.go"))
@@ -1078,14 +1218,14 @@ func TestLSPNamesTheExactClassesItDidNotJudge(t *testing.T) {
 	if st.State != "complete" {
 		t.Errorf("state %q, want complete: a class that was not judged ends the run without failing it", st.State)
 	}
-	if want := "no findings; P2 exact not judged; advisory disabled"; st.Summary != want {
+	if want := "no findings; P2 rule not judged; advisory disabled"; st.Summary != want {
 		t.Errorf("summary %q\nwant    %q", st.Summary, want)
 	}
 	detail := strings.Join(st.Detail, "\n")
-	if want := "P2 exact unsupported: incomplete package context: a sibling's declarations are unknowable [broken.go: parse-error]"; !strings.Contains(detail, want) {
+	if want := "P2 rule unsupported: incomplete package context: a sibling's declarations are unknowable [broken.go: parse-error]"; !strings.Contains(detail, want) {
 		t.Errorf("detail %q lacks %q", st.Detail, want)
 	}
-	if want := "P1–P3 exact: no findings"; !strings.Contains(detail, want) {
+	if want := "P1–P3 rule: no findings"; !strings.Contains(detail, want) {
 		t.Errorf("detail %q lacks %q", st.Detail, want)
 	}
 	c.stop()
@@ -1193,7 +1333,7 @@ func TestLSPStatesTheConfiguredReasonAdviceIsDisabled(t *testing.T) {
 
 	st, _ := c.status(uri, "status for version 1", statusFor(1, ""))
 	if st.State != "complete" || !strings.Contains(st.Summary, "3 findings; advisory disabled") {
-		t.Errorf("status = %+v, want complete with the exact findings and the advice disabled", st)
+		t.Errorf("status = %+v, want complete with the rule-based findings and the advice disabled", st)
 	}
 	if want := "advisory classes disabled: " + reason; !slices.Contains(st.Detail, want) {
 		t.Errorf("detail %q lacks %q", st.Detail, want)

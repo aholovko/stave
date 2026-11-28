@@ -174,8 +174,8 @@ func TestCheckInterruptEndsTheAdvisoryBackendChain(t *testing.T) {
 	if !strings.Contains(stderr.String(), "cancel") {
 		t.Errorf("stderr %q does not name the cancellation", stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "P1 exact") {
-		t.Errorf("the exact findings were not reported:\n%s", stdout.String())
+	if !strings.Contains(stdout.String(), "P1 rule") {
+		t.Errorf("the rule-based findings were not reported:\n%s", stdout.String())
 	}
 	for deadline := time.Now().Add(5 * time.Second); alive(pid) && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)

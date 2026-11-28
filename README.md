@@ -8,15 +8,17 @@ through the Language Server Protocol (LSP).
 
 | Class | Checks for | Analysis |
 | --- | --- | --- |
-| P1 | Unnecessary `else` after a direct `return` | Rule + model |
-| P2 | Error strings with capitalization or trailing punctuation | Rule + model |
-| P3 | Underscores in declared names | Rule + model |
+| P1 | Unnecessary `else` after a direct `return` | Rule |
+| P2 | Error strings with capitalization or trailing punctuation | Rule |
+| P3 | Underscores in declared names | Rule |
 | TF | Test failures that lack useful diagnostic details | Model |
 | DC | Documentation comments on exported structs and methods | Model |
 | RP | Unclear unnamed results with repeated types in exported signatures | Model |
 
-Rule-based findings are labelled `exact`; model suggestions are labelled `advisory` and include a score. The report also
+Rule-based findings are labelled `rule`; model suggestions are labelled `advisory` and include a score. The report also
 lists classes that were not judged and explains why. STAVE analyses saved files and does not change your code.
+
+The model can also check the P1–P3 classes; see [Check routing](#check-routing).
 
 ## Supported systems
 
@@ -38,7 +40,7 @@ Allow 8 GB of RAM and about 2.5 GB of disk space for the runtime and one model. 
 ### 1. Install the command-line tool
 
 Download the archive for your system from [Releases](https://github.com/aholovko/stave/releases), extract it, and put
-`stave` (or `stave.exe`) on your `PATH`. The commands below use `v0.1.1`; change the version to match your download.
+`stave` (or `stave.exe`) on your `PATH`. The commands below use `v0.2.0`; change the version to match your download.
 
 <details>
 <summary>macOS and Linux</summary>
@@ -46,7 +48,7 @@ Download the archive for your system from [Releases](https://github.com/aholovko
 Set `TARGET` to `darwin_arm64` for macOS, `linux_amd64` for Linux x86_64, or `linux_arm64` for Linux arm64.
 
 ```sh
-VERSION=v0.1.1
+VERSION=v0.2.0
 TARGET=darwin_arm64
 curl -fLO "https://github.com/aholovko/stave/releases/download/$VERSION/stave_${VERSION}_${TARGET}.tar.gz"
 tar -xzf "stave_${VERSION}_${TARGET}.tar.gz"
@@ -62,7 +64,7 @@ Make sure `~/.local/bin` is on your `PATH`.
 <summary>Windows (PowerShell)</summary>
 
 ```powershell
-$Version = "v0.1.1"
+$Version = "v0.2.0"
 Invoke-WebRequest -OutFile stave.zip `
   "https://github.com/aholovko/stave/releases/download/$Version/stave_${Version}_windows_amd64.zip"
 Expand-Archive stave.zip -DestinationPath .
@@ -145,17 +147,30 @@ stave check demo
 With `S-r1`, the findings include the following (scores may vary slightly):
 
 ```text
-demo/demo.go:5:25: P2 exact: error-literal form
-demo/demo.go:10:4: P1 exact: else after direct return
-demo/demo.go:15:10: P3 exact: underscore at a declaring position
+demo/demo.go:5:25: P2 rule: error-literal form
+demo/demo.go:10:4: P1 rule: else after direct return
+demo/demo.go:15:10: P3 rule: underscore at a declaring position
 demo/demo.go:17:1: DC advisory: documentation comments [S-r1 score=10.16]
 demo/demo.go:20:15: RP advisory: result-parameter clarity [S-r1 score=3.07]
 demo/demo_test.go:7:3: TF advisory: missing diagnostic details in test failures [S-r1 score=5.17]
 ```
 
-The full output also includes model suggestions for P1–P3, candidate counts and coverage. TF applies only to the test
-file; the other five classes apply to `demo.go`. Open the `demo` folder in VS Code to see the same findings in the
-editor.
+The full output also includes candidate counts and coverage. TF applies only to the test file; the other five classes
+apply to `demo.go`. Open the `demo` folder in VS Code to see the same findings in the editor.
+
+To also get model suggestions for P1–P3, use [`--check-routing all`](#check-routing):
+
+```bash
+stave check --check-routing all demo
+```
+
+With `S-r1`, this adds:
+
+```text
+demo/demo.go:5:25: P2 advisory: error-literal form [S-r1 score=19.27]
+demo/demo.go:10:4: P1 advisory: else after direct return [S-r1 score=13.90]
+demo/demo.go:15:10: P3 advisory: underscore at a declaring position [S-r1 score=22.35]
+```
 
 ## Common commands
 
@@ -168,6 +183,29 @@ stave check -tests=false demo         # skip test files
 
 Use `stave check -h` for all options, including build tags and target platform. Findings do not cause a nonzero exit
 code; command or analysis failures do.
+
+## Check routing
+
+`--check-routing` sets which classes the model checks in `stave check` and `stave lsp`. Rules check P1–P3 in both
+modes.
+
+| Mode | The model checks |
+| --- | --- |
+| `split` (default) | TF in test files; DC and RP in other files |
+| `all` | The same, and P1–P3 in non-test files |
+
+When the model answers in `split` mode, `stave check` lists P1–P3 as not served by the model. The model never replaces
+a rule: if a rule cannot run, the report says why.
+
+In VS Code, select `all` with `stave.serverArgs`:
+
+```json
+{
+  "stave.serverArgs": ["lsp", "--check-routing", "all", "--stdio"]
+}
+```
+
+The flag needs the default provider, `-advisory model`.
 
 ## Models
 
@@ -239,7 +277,7 @@ make vsix          # dist/stave-vscode-<version>.vsix
 make editor-test   # VS Code integration tests
 ```
 
-After building, try the P1–P3 exact checks without an inference runtime or model:
+After building, try the rule-based P1–P3 checks without an inference runtime or model:
 
 ```sh
 build/stave check -advisory disabled path/to/package

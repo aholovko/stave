@@ -143,7 +143,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/work"
           cp -R testdata/fixture-pkg "$RUNNER_TEMP/work/"
           stave check "$RUNNER_TEMP/work/fixture-pkg" | tee "$RUNNER_TEMP/check.txt"
-          grep -F "P1 exact: else after direct return" "$RUNNER_TEMP/check.txt"
+          grep -F "P1 rule: else after direct return" "$RUNNER_TEMP/check.txt"
           grep -F "[toy-S score=" "$RUNNER_TEMP/check.txt"
 
       - name: Install the editor suite's dependencies

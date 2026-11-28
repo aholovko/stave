@@ -42,6 +42,9 @@ COMMITS = {
     "tomnomnom__gron": "88a6234ea2d0c487090988182ad9a7cdf6def924",
 }
 
+#: The retained ledger names rule-based findings `exact`, the label before v0.2.0.
+LEDGER_ORIGINS = {"exact": "rule", "advisory": "advisory"}
+
 Frozen = Mapping[str, tuple[str, str]]  # report path -> (repository, relative path)
 
 
@@ -89,7 +92,7 @@ def ledger_identities(ledger: Mapping[str, Any]) -> set[tuple[Any, ...]]:
     return {
         (
             product_task(f["class"]),
-            f["origin"],
+            LEDGER_ORIGINS[f["origin"]],
             f["repository"],
             f["relative_path"],
             f["data"]["source_sha256"],
@@ -128,7 +131,7 @@ def coverage_counts(
     for f, _, _ in _files(reports, frozen):
         for c in f["coverage"]:
             if c["origin"] != "advisory" or c.get("candidates") is None:
-                continue  # an exact half, or a class not checked for this kind of file
+                continue  # a rule entry, or a class not checked for this kind of file
             counts = out.setdefault(
                 c["class"],
                 {"reported": 0, "judged": 0, "not_judged": 0, "advised": 0},
@@ -322,14 +325,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             "STAVE_HOME": str(home),
             "STAVE_RUNTIME_PYTHON": sys.executable,
         }
-        check = [str(stave), "check", "-json", "-model", args.model, *paths]
+        # The retained evidence holds model predictions for all six classes.
+        check = [str(stave), "check", "-json", "-model", args.model, "--check-routing", "all", *paths]  # fmt: skip
         reports = _reports(_run(check, env))
 
         trace = work / "trace"
         trace.mkdir()
         serve = [
             sys.executable, "-m", "stave_infer", "serve", "--bundle", str(bundle),
-            "--selector", str(stave), "--threads", str(args.threads), "--trace-dir", str(trace),
+            "--selector", str(stave), "--check-routing", "all",
+            "--threads", str(args.threads), "--trace-dir", str(trace),
         ]  # fmt: skip
         traced_check = [
             str(stave), "check", "-json", "-advisory", "command",

@@ -38,6 +38,8 @@ build flags:
 advisory flags (default: the active model of config.json):
   -advisory model|disabled|recorded|command
   -model ID                   another installed bundle, for this run
+  --check-routing split|all   classes the model checks: TF, DC and RP (split, the default)
+                              or P1-P3 as well (all)
   -advisory-recorded FILE     a stave-advisory-v1 response object to replay
   -advisory-cmd JSON_ARGV     a backend command as a JSON array of strings
   -advisory-timeout 180s      (default: config.json "advisory_timeout")
@@ -87,8 +89,8 @@ type options struct {
 	tags, goos, goarch string
 	tests              bool
 
-	advisory, recorded, command, model string
-	timeout                            time.Duration
+	advisory, recorded, command, model, routing string
+	timeout                                     time.Duration
 
 	// set names the flags given on the command line. Those flags override config.json for the run.
 	set map[string]bool
@@ -117,6 +119,7 @@ func (o *options) buildFlags(fs *flag.FlagSet) {
 func (o *options) advisoryFlags(fs *flag.FlagSet) {
 	fs.StringVar(&o.advisory, "advisory", "model", "advisory provider: model, disabled, recorded, or command")
 	fs.StringVar(&o.model, "model", "", "installed bundle to use instead of the active one")
+	fs.StringVar(&o.routing, "check-routing", "split", "classes the model checks: split (TF, DC and RP) or all (P1-P3 as well)")
 	fs.StringVar(&o.recorded, "advisory-recorded", "", "recorded stave-advisory-v1 response to replay")
 	fs.StringVar(&o.command, "advisory-cmd", "", "backend command as a JSON array of strings")
 	fs.DurationVar(&o.timeout, "advisory-timeout", app.DefaultConfig().AdvisoryTimeout, "time allowed for one backend exchange (default: config.json)")
@@ -142,6 +145,15 @@ func (o *options) config() (harness.Config, error) {
 	}
 	if o.model != "" && o.advisory != "model" {
 		return cfg, errors.New("-model needs -advisory model")
+	}
+	// The default is valid, so only a value given on the command line is checked.
+	if o.set["check-routing"] {
+		if o.advisory != "model" {
+			return cfg, errors.New("-check-routing needs -advisory model")
+		}
+		if o.routing != "split" && o.routing != "all" {
+			return cfg, fmt.Errorf("-check-routing %q is not split or all", o.routing)
+		}
 	}
 	switch o.advisory {
 	case "model":

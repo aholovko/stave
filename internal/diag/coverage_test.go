@@ -8,9 +8,9 @@ import (
 func TestNotJudgedMergesNeighboursThatShareAnOriginAndAnExplanation(t *testing.T) {
 	incomplete := []CoverageItem{{Status: StatusUnsupported, Reason: "broken.go: parse-error"}}
 	coverage := []Coverage{
-		{Class: "P1", Origin: OriginExact, Status: StatusChecked},
-		{Class: "P2", Origin: OriginExact, Status: StatusUnsupported, Reason: "incomplete package context", Items: incomplete},
-		{Class: "P3", Origin: OriginExact, Status: StatusChecked},
+		{Class: "P1", Origin: OriginRule, Status: StatusChecked},
+		{Class: "P2", Origin: OriginRule, Status: StatusUnsupported, Reason: "incomplete package context", Items: incomplete},
+		{Class: "P3", Origin: OriginRule, Status: StatusChecked},
 		{Class: "P1", Origin: OriginAdvisory, Status: StatusChecked},
 		{Class: "P2", Origin: OriginAdvisory, Status: StatusUnsupported, Reason: "incomplete package context", Items: incomplete},
 		{Class: "TF", Origin: OriginAdvisory, Status: StatusUnsupported, Reason: "not served"},
@@ -20,7 +20,7 @@ func TestNotJudgedMergesNeighboursThatShareAnOriginAndAnExplanation(t *testing.T
 		}},
 	}
 
-	want := "P2 exact unsupported: incomplete package context [broken.go: parse-error]\n" +
+	want := "P2 rule unsupported: incomplete package context [broken.go: parse-error]\n" +
 		"P2 advisory unsupported: incomplete package context [broken.go: parse-error]\n" +
 		"TF RP advisory unsupported: not served\n" +
 		"DC advisory unsupported: 1 candidate(s) could not be judged [bytes [5,9): too long]"
@@ -32,10 +32,10 @@ func TestNotJudgedMergesNeighboursThatShareAnOriginAndAnExplanation(t *testing.T
 	}
 }
 
-// Exact and advisory findings share class IDs; presenters show their origin separately.
+// Rule-based and advisory findings share class IDs; presenters show their origin separately.
 func TestClassesKeepTheirOrderAndCandidateLabels(t *testing.T) {
-	if got := strings.Join(ExactClasses, " "); got != "P1 P2 P3" {
-		t.Errorf("exact classes = %s, want P1 P2 P3", got)
+	if got := strings.Join(RuleClasses, " "); got != "P1 P2 P3" {
+		t.Errorf("rule classes = %s, want P1 P2 P3", got)
 	}
 	if got := strings.Join(AdvisoryClasses, " "); got != "P1 P2 P3 TF DC RP" {
 		t.Errorf("advisory classes = %s, want the six by stable ID", got)
@@ -58,7 +58,7 @@ func TestCandidatesStatesReportedCountsAndNeverInventsOne(t *testing.T) {
 		want    string
 	}{
 		"no count": {Coverage{Class: "DC", Status: StatusUnsupported, Reason: "backend x does not serve this class"}, 0, ""},
-		"exact":    {Coverage{Class: "P2", Origin: OriginExact, Status: StatusChecked}, 0, ""},
+		"rule":     {Coverage{Class: "P2", Origin: OriginRule, Status: StatusChecked}, 0, ""},
 		"zero":     {Coverage{Class: "DC", Status: StatusChecked, Candidates: n(0)}, 0, "DC: 0 candidates reported"},
 		"one":      {Coverage{Class: "DC", Status: StatusChecked, Candidates: n(1)}, 1, "DC: 1 candidate reported, 1 advised"},
 		"plain":    {Coverage{Class: "RP", Status: StatusChecked, Candidates: n(2)}, 0, "RP: 2 candidates reported, 0 advised"},

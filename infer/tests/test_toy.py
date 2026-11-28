@@ -41,7 +41,11 @@ def served(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
         loaded = serving.load(directory, manifest, threads=None)
         out["bundles"][arm] = (directory, manifest)
         out["responses"][arm] = backend.respond(
-            request, loaded=loaded, manifest=manifest, selector=selector()
+            request,
+            loaded=loaded,
+            manifest=manifest,
+            selector=selector(),
+            check_routing="all",
         )
     return out
 

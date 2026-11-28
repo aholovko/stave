@@ -103,7 +103,7 @@ func coverageOf(t *testing.T, f diag.FileReport, class string) diag.Coverage {
 	return diag.Coverage{}
 }
 
-// advisoryOf is coverageOf for an advisory class, which may share its stable ID with an exact class.
+// advisoryOf is coverageOf for an advisory class, which may share its stable ID with a rule class.
 func advisoryOf(t *testing.T, f diag.FileReport, class string) diag.Coverage {
 	t.Helper()
 	for _, c := range f.Coverage {
@@ -115,9 +115,9 @@ func advisoryOf(t *testing.T, f diag.FileReport, class string) diag.Coverage {
 	return diag.Coverage{}
 }
 
-// Include every exposed exact class alongside other style patterns that must not
+// Include every exposed rule class alongside other style patterns that must not
 // produce findings.
-const exactSource = `package demo
+const ruleSource = `package demo
 
 import (
 	"fmt"
@@ -144,22 +144,22 @@ type T struct{}
 func (self T) Method() {}
 `
 
-func TestExactReportsOnlyP1P2P3(t *testing.T) {
-	dir := writePkg(t, map[string]string{"demo.go": exactSource})
+func TestRulesReportOnlyP1P2P3(t *testing.T) {
+	dir := writePkg(t, map[string]string{"demo.go": ruleSource})
 
-	_, rep, err := Config{Build: testBuild}.Exact(dir, nil)
+	_, rep, err := Config{Build: testBuild}.Rules(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	f := fileReport(t, rep, "demo.go")
-	want := expect(t, exactSource,
+	want := expect(t, ruleSource,
 		[2]string{"P1", "else"},
 		[2]string{"P2", `"Bad thing."`},
 		[2]string{"P3", "snake_case"},
 	)
-	if got := found(f, diag.OriginExact); got != want {
-		t.Errorf("exact findings = %s\nwant            %s", got, want)
+	if got := found(f, diag.OriginRule); got != want {
+		t.Errorf("rule-based findings = %s\nwant                 %s", got, want)
 	}
 	for _, d := range f.Diagnostics {
 		if d.Message == "" {
@@ -168,15 +168,15 @@ func TestExactReportsOnlyP1P2P3(t *testing.T) {
 	}
 }
 
-func TestCoverageAlwaysListsEveryExactAndAdvisoryClass(t *testing.T) {
+func TestCoverageAlwaysListsEveryRuleAndAdvisoryClass(t *testing.T) {
 	dir := writePkg(t, map[string]string{"demo.go": "package demo\n"})
 
-	_, rep, err := Config{Build: testBuild}.Exact(dir, nil)
+	_, rep, err := Config{Build: testBuild}.Rules(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	want := "P1 exact checked; P2 exact checked; P3 exact checked; " +
+	want := "P1 rule checked; P2 rule checked; P3 rule checked; " +
 		"P1 advisory disabled; P2 advisory disabled; P3 advisory disabled; TF advisory disabled; DC advisory disabled; RP advisory disabled"
 	if got := coverage(fileReport(t, rep, "demo.go")); got != want {
 		t.Errorf("coverage = %s\nwant       %s", got, want)
@@ -185,11 +185,11 @@ func TestCoverageAlwaysListsEveryExactAndAdvisoryClass(t *testing.T) {
 
 func TestIncompleteContextMakesP2UnsupportedNotNegative(t *testing.T) {
 	dir := writePkg(t, map[string]string{
-		"demo.go":   exactSource,
+		"demo.go":   ruleSource,
 		"broken.go": "package demo\n\nfunc {\n",
 	})
 
-	_, rep, err := Config{Build: testBuild}.Exact(dir, nil)
+	_, rep, err := Config{Build: testBuild}.Rules(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,9 +198,9 @@ func TestIncompleteContextMakesP2UnsupportedNotNegative(t *testing.T) {
 		t.Errorf("context = %+v, want incomplete because of broken.go", rep.Context)
 	}
 	f := fileReport(t, rep, "demo.go")
-	want := expect(t, exactSource, [2]string{"P1", "else"}, [2]string{"P3", "snake_case"})
-	if got := found(f, diag.OriginExact); got != want {
-		t.Errorf("exact findings = %s\nwant            %s", got, want)
+	want := expect(t, ruleSource, [2]string{"P1", "else"}, [2]string{"P3", "snake_case"})
+	if got := found(f, diag.OriginRule); got != want {
+		t.Errorf("rule-based findings = %s\nwant                 %s", got, want)
 	}
 	c := coverageOf(t, f, "P2")
 	if c.Status != diag.StatusUnsupported || !strings.Contains(c.Reason, "incomplete") {
@@ -225,20 +225,20 @@ func TestABuildInactiveSiblingDeclaringErrorsExcludesP2(t *testing.T) {
 	const src = "package demo\n\nimport \"errors\"\n\nvar ErrBad = errors.New(\"Bad thing.\")\n"
 	const inactive = "//go:build ignore\n\npackage main\n\nfunc errors() {}\n"
 
-	_, alone, err := Config{Build: testBuild}.Exact(writePkg(t, map[string]string{"demo.go": src}), nil)
+	_, alone, err := Config{Build: testBuild}.Rules(writePkg(t, map[string]string{"demo.go": src}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := found(fileReport(t, alone, "demo.go"), diag.OriginExact), expect(t, src, [2]string{"P2", `"Bad thing."`}); got != want {
+	if got, want := found(fileReport(t, alone, "demo.go"), diag.OriginRule), expect(t, src, [2]string{"P2", `"Bad thing."`}); got != want {
 		t.Fatalf("without the sibling: findings = %s, want %s", got, want)
 	}
 
-	_, shadowed, err := Config{Build: testBuild}.Exact(writePkg(t, map[string]string{"demo.go": src, "tool.go": inactive}), nil)
+	_, shadowed, err := Config{Build: testBuild}.Rules(writePkg(t, map[string]string{"demo.go": src, "tool.go": inactive}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := fileReport(t, shadowed, "demo.go")
-	if got := found(f, diag.OriginExact); got != "" {
+	if got := found(f, diag.OriginRule); got != "" {
 		t.Errorf("with `errors` declared by a build-inactive sibling: findings = %s, want none", got)
 	}
 	if c := coverageOf(t, f, "P2"); c.Status != diag.StatusChecked {
@@ -253,11 +253,11 @@ func TestAGeneratedSiblingDeclaringErrorsExcludesP2(t *testing.T) {
 	const src = "package demo\n\nimport \"errors\"\n\nvar ErrBad = errors.New(\"Bad thing.\")\n"
 	const generated = "// Code generated by authored-fixture. DO NOT EDIT.\n\npackage demo\n\nfunc errors() {}\n"
 
-	_, rep, err := Config{Build: testBuild}.Exact(writePkg(t, map[string]string{"demo.go": src, "zz_generated.go": generated}), nil)
+	_, rep, err := Config{Build: testBuild}.Rules(writePkg(t, map[string]string{"demo.go": src, "zz_generated.go": generated}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := found(fileReport(t, rep, "demo.go"), diag.OriginExact); got != "" {
+	if got := found(fileReport(t, rep, "demo.go"), diag.OriginRule); got != "" {
 		t.Errorf("with `errors` declared by a generated sibling: findings = %s, want none", got)
 	}
 	if g := fileReport(t, rep, "zz_generated.go"); g.Role != diag.RoleContextOnly || len(g.Diagnostics) != 0 {
@@ -285,7 +285,7 @@ func TestSpansAreOriginalBytesUnderCRLFAndMultibyteText(t *testing.T) {
 		{"LF", strings.ReplaceAll(crlfSource, "\r\n", "\n")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, rep, err := Config{Build: testBuild}.Exact(writePkg(t, map[string]string{"demo.go": tc.src}), nil)
+			_, rep, err := Config{Build: testBuild}.Rules(writePkg(t, map[string]string{"demo.go": tc.src}), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -294,8 +294,8 @@ func TestSpansAreOriginalBytesUnderCRLFAndMultibyteText(t *testing.T) {
 				wantSet = append([][2]string{}, want...)
 				wantSet[1] = [2]string{"P2", "`Bad\nthing.`"}
 			}
-			if got, want := found(fileReport(t, rep, "demo.go"), diag.OriginExact), expect(t, tc.src, wantSet...); got != want {
-				t.Errorf("exact findings = %s\nwant            %s", got, want)
+			if got, want := found(fileReport(t, rep, "demo.go"), diag.OriginRule), expect(t, tc.src, wantSet...); got != want {
+				t.Errorf("rule-based findings = %s\nwant                 %s", got, want)
 			}
 		})
 	}
@@ -304,21 +304,21 @@ func TestSpansAreOriginalBytesUnderCRLFAndMultibyteText(t *testing.T) {
 func TestSourceThatIsNotGofmtCleanIsStillAnalysed(t *testing.T) {
 	const src = "package demo\nvar   count   int=1\nfunc f(ok bool) int { if ok {return 1} else {return 2} }\n"
 
-	_, rep, err := Config{Build: testBuild}.Exact(writePkg(t, map[string]string{"demo.go": src}), nil)
+	_, rep, err := Config{Build: testBuild}.Rules(writePkg(t, map[string]string{"demo.go": src}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := expect(t, src, [2]string{"P1", "else"})
-	if got := found(fileReport(t, rep, "demo.go"), diag.OriginExact); got != want {
-		t.Errorf("exact findings = %s, want %s", got, want)
+	if got := found(fileReport(t, rep, "demo.go"), diag.OriginRule); got != want {
+		t.Errorf("rule-based findings = %s, want %s", got, want)
 	}
 }
 
-func TestExactReportsSavedPackageP3AtTheDeclaredName(t *testing.T) {
+func TestRulesReportSavedPackageP3AtTheDeclaredName(t *testing.T) {
 	const src = "package demo\n\nvar snake_case = 1\n"
 	dir := writePkg(t, map[string]string{"demo.go": src})
 
-	snap, rep, err := Config{Build: testBuild}.Exact(dir, nil)
+	snap, rep, err := Config{Build: testBuild}.Rules(dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,8 +331,8 @@ func TestExactReportsSavedPackageP3AtTheDeclaredName(t *testing.T) {
 		t.Fatalf("diagnostics = %+v, want exactly one P3", f.Diagnostics)
 	}
 	d := f.Diagnostics[0]
-	if d.Class != "P3" || d.Origin != diag.OriginExact {
-		t.Errorf("class/origin = %s/%s, want P3/exact", d.Class, d.Origin)
+	if d.Class != "P3" || d.Origin != diag.OriginRule {
+		t.Errorf("class/origin = %s/%s, want P3/rule", d.Class, d.Origin)
 	}
 	if want := spanOf(t, src, "snake_case", 0); d.Span != want {
 		t.Errorf("span = %+v, want %+v", d.Span, want)
@@ -347,14 +347,14 @@ func TestExactReportsSavedPackageP3AtTheDeclaredName(t *testing.T) {
 	if d.Path != filepath.Join(snap.Dir, "demo.go") {
 		t.Errorf("path = %q, want %q", d.Path, filepath.Join(snap.Dir, "demo.go"))
 	}
-	if d.Backend == nil || d.Backend.ID != "stave-exact" || d.Score != nil {
-		t.Errorf("backend = %+v, score = %v; want the exact analyzer and no score", d.Backend, d.Score)
+	if d.Backend == nil || d.Backend.ID != "stave-rules" || d.Score != nil {
+		t.Errorf("backend = %+v, score = %v; want the rule-based analyzer and no score", d.Backend, d.Score)
 	}
 }
 
 func TestTheReportRecordsTheBuildSelectionItUsed(t *testing.T) {
 	cfg := Config{Build: pkgsnap.Build{GOOS: "linux", GOARCH: "amd64", Tags: []string{"special"}}}
-	_, rep, err := cfg.Exact(writePkg(t, map[string]string{"demo.go": "package demo\n"}), nil)
+	_, rep, err := cfg.Rules(writePkg(t, map[string]string{"demo.go": "package demo\n"}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

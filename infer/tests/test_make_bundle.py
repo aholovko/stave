@@ -280,10 +280,18 @@ def test_legacy_packaging_preserves_predictions_and_records_conversion(
     native = serving.load(native_dir, native_manifest, threads=1)
     converted = serving.load(built.directory, manifest, threads=1)
     expected = backend.respond(
-        request, loaded=native, manifest=native_manifest, selector=selector()
+        request,
+        loaded=native,
+        manifest=native_manifest,
+        selector=selector(),
+        check_routing="all",
     )
     actual = backend.respond(
-        request, loaded=converted, manifest=manifest, selector=selector()
+        request,
+        loaded=converted,
+        manifest=manifest,
+        selector=selector(),
+        check_routing="all",
     )
     assert actual["classes"] == expected["classes"]
     assert actual["files"] == expected["files"]

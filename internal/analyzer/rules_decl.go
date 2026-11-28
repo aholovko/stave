@@ -27,7 +27,7 @@ func (s *scan) declaredIdents() []*ast.Ident {
 	return DeclaringIdents(s.file)
 }
 
-// DeclaringIdents returns declaring identifiers in n for exact analysis and structural candidate collection.
+// DeclaringIdents returns declaring identifiers in n for rule-based analysis and structural candidate collection.
 // Generic receiver type parameters are excluded here; structural collection adds them separately.
 func DeclaringIdents(n ast.Node) []*ast.Ident {
 	var out []*ast.Ident

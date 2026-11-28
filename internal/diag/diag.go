@@ -7,7 +7,7 @@ const Schema = "stave-report-v1"
 
 // Origins of a finding or a coverage statement.
 const (
-	OriginExact    = "exact"
+	OriginRule     = "rule"
 	OriginAdvisory = "advisory"
 )
 
@@ -29,10 +29,10 @@ const (
 	StatusDisabled    = "disabled"
 )
 
-// ExactClasses and AdvisoryClasses define report order. Exact and advisory classes
+// RuleClasses and AdvisoryClasses define report order. Rule and advisory classes
 // can share a stable ID, so origin is also needed to distinguish them.
 var (
-	ExactClasses    = []string{"P1", "P2", "P3"}
+	RuleClasses     = []string{"P1", "P2", "P3"}
 	AdvisoryClasses = []string{"P1", "P2", "P3", "TF", "DC", "RP"}
 )
 
@@ -42,7 +42,7 @@ type Span struct {
 	End   int `json:"end"`
 }
 
-// Backend identifies what produced a finding: the exact analyzer, or the advisory backend that a provider reached.
+// Backend identifies what produced a finding: the rule-based analyzer, or the advisory backend that a provider reached.
 type Backend struct {
 	ID     string `json:"id"`
 	Digest string `json:"digest"`
@@ -84,6 +84,10 @@ type Coverage struct {
 	// reported no candidates. This distinction prevents missing coverage from
 	// looking like a successful check.
 	Candidates *int `json:"candidates,omitempty"`
+	// Reported says that the backend reported a candidate of this class for the file, even if the answer was then
+	// refused. It lets a presenter leave out a class that does not apply to the file and is not part of the report
+	// format.
+	Reported bool `json:"-"`
 }
 
 // FileReport is everything the system says about one file of the package. Only a target carries coverage. Any other

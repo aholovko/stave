@@ -75,7 +75,7 @@ func TestModelProviderRunsTheActiveOrNamedBundle(t *testing.T) {
 
 	cfg := resolved(t, data)
 	cmd, ok := cfg.Provider.(advisory.Command)
-	want := []string{"py", "-I", "-m", "stave_infer", "serve", "--bundle", sDir, "--selector", "/bin/stave"}
+	want := []string{"py", "-I", "-m", "stave_infer", "serve", "--bundle", sDir, "--selector", "/bin/stave", "--check-routing", "split"}
 	if !ok || !slices.Equal(cmd.Argv, want) || cmd.Timeout != 180*time.Second || cfg.Key != "toy-S" || !cfg.Build.TestTargets {
 		t.Errorf("active bundle: %+v key %q tests %v; want %q for 180s under key toy-S with tests", cfg.Provider, cfg.Key, cfg.Build.TestTargets, want)
 	}
@@ -100,6 +100,71 @@ func TestModelProviderRunsTheActiveOrNamedBundle(t *testing.T) {
 	cfg = resolved(t, data, "-advisory", "command", "-advisory-cmd", `["backend"]`)
 	if cmd, _ := cfg.Provider.(advisory.Command); cmd.Timeout != 90*time.Second || cfg.Key != "command" || cfg.Build.TestTargets {
 		t.Errorf("command provider: %+v key %q", cfg.Provider, cfg.Key)
+	}
+}
+
+// The check routing is passed to the runtime; split is the default.
+func TestCheckRoutingReachesTheRuntimeAndDefaultsToSplit(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("STAVE_RUNTIME_PYTHON", "py")
+	dir := install(t, data, "toy-S", "S")
+	serve := []string{"py", "-I", "-m", "stave_infer", "serve", "--bundle", dir, "--selector", "/bin/stave", "--check-routing"}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "split"},
+		{[]string{"--check-routing", "split"}, "split"},
+		{[]string{"--check-routing", "all"}, "all"},
+		{[]string{"-check-routing=all"}, "all"},
+	} {
+		cmd, _ := resolved(t, data, tc.args...).Provider.(advisory.Command)
+		if want := append(slices.Clone(serve), tc.want); !slices.Equal(cmd.Argv, want) {
+			t.Errorf("%q: backend command %q, want %q", tc.args, cmd.Argv, want)
+		}
+	}
+}
+
+func TestCheckAndLSPRejectACheckRoutingTheyCannotApply(t *testing.T) {
+	home(t)
+	dir := writePkg(t, map[string]string{"demo.go": demoSource})
+	recorded := filepath.Join(t.TempDir(), "recorded.json")
+	recording := `{"schema":"stave-advisory-v1","backend":{"id":"recorded-fixture","digest":"0","detail":"authored"},"classes":["DC"],` +
+		`"files":[{"sha256":"` + shaOf(demoSource) + `","status":"checked","reason":null}],"predictions":[]}`
+	if err := os.WriteFile(recorded, []byte(recording), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const unknown, unused = "is not split or all", "-check-routing needs -advisory model"
+	for _, command := range []string{"check", "lsp"} {
+		for name, tc := range map[string]struct {
+			provider      []string
+			routing, want string
+		}{
+			"an unknown mode":        {nil, "none", unknown},
+			"an empty mode":          {nil, "", unknown},
+			"a mode in another case": {nil, "ALL", unknown},
+			"a disabled provider":    {[]string{"-advisory", "disabled"}, "all", unused},
+			"a command provider":     {[]string{"-advisory", "command", "-advisory-cmd", helperArgv(t, "echo")}, "split", unused},
+			"a recorded provider":    {[]string{"-advisory", "recorded", "-advisory-recorded", recorded}, "split", unused},
+		} {
+			t.Run(command+"/"+name, func(t *testing.T) {
+				run := func(flags ...string) (int, string, string) {
+					args := append(append([]string{command}, tc.provider...), flags...)
+					if command == "check" {
+						args = append(args, dir)
+					}
+					return stave(t, args...)
+				}
+				// The other arguments are accepted, so the error below comes from the routing flag.
+				if code, _, stderr := run(); code == exitUsage {
+					t.Fatalf("without the flag: exit %d, stderr %q", code, stderr)
+				}
+				code, stdout, stderr := run("--check-routing", tc.routing)
+				if code != exitUsage || stdout != "" || !strings.Contains(stderr, tc.want) {
+					t.Errorf("exit %d, stdout %q, stderr %q; want the usage error %q", code, stdout, stderr, tc.want)
+				}
+			})
+		}
 	}
 }
 
@@ -138,7 +203,7 @@ func TestCheckJSONCarriesTheDisabledReason(t *testing.T) {
 		t.Errorf("advisory = %+v", rep.Advisory)
 	}
 	if len(rep.Files[0].Diagnostics) != 3 {
-		t.Errorf("%d exact findings, want 3: exact analysis runs without a model", len(rep.Files[0].Diagnostics))
+		t.Errorf("%d rule-based findings, want 3: rule-based analysis runs without a model", len(rep.Files[0].Diagnostics))
 	}
 }
 

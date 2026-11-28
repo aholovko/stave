@@ -1,4 +1,4 @@
-// Package harness combines snapshots, exact analysis and advisory predictions
+// Package harness combines snapshots, rule-based analysis and advisory predictions
 // so the CLI and language server report the same findings and coverage.
 package harness
 
@@ -26,9 +26,9 @@ var classNames = map[string]string{
 // contextClasses are the classes judged only under a complete package context.
 var contextClasses = map[string]bool{"P2": true}
 
-// exactBackend identifies the exact analyzer. The toolchain is its detail, because the parser and the build-constraint
-// rules come from it.
-var exactBackend = &diag.Backend{ID: "stave-exact", Detail: runtime.Version()}
+// ruleBackend identifies the rule-based analyzer. The toolchain is its detail, because the parser and the
+// build-constraint rules come from it.
+var ruleBackend = &diag.Backend{ID: "stave-rules", Detail: runtime.Version()}
 
 const notRun = "advisory analysis has not run"
 
@@ -43,9 +43,9 @@ type Config struct {
 	Key      string
 }
 
-// Exact snapshots dir and runs the exact analyzer over its targets. It fails only when no snapshot exists. Everything
-// that the analysis itself cannot do is stated in the coverage of the report.
-func (c Config) Exact(dir string, only []string) (*pkgsnap.Snapshot, diag.PackageReport, error) {
+// Rules snapshots dir and runs the rule-based analyzer over its targets. It fails only when no snapshot exists.
+// Everything that the analysis itself cannot do is stated in the coverage of the report.
+func (c Config) Rules(dir string, only []string) (*pkgsnap.Snapshot, diag.PackageReport, error) {
 	snap, err := pkgsnap.Take(dir, c.Build, only)
 	if err != nil {
 		return nil, diag.PackageReport{}, err
@@ -53,8 +53,8 @@ func (c Config) Exact(dir string, only []string) (*pkgsnap.Snapshot, diag.Packag
 	return snap, Report(snap), nil
 }
 
-// Report returns the exact analysis of one snapshot. It reads only the snapshot, so the report binds exactly the bytes
-// and the context it names.
+// Report returns the rule-based analysis of one snapshot. It reads only the snapshot, so the report binds exactly
+// the bytes and the context it names.
 func Report(snap *pkgsnap.Snapshot) diag.PackageReport {
 	rep := diag.PackageReport{
 		Schema: diag.Schema,
@@ -81,7 +81,7 @@ func Report(snap *pkgsnap.Snapshot) diag.PackageReport {
 		}
 		switch f.Role {
 		case pkgsnap.RoleTarget:
-			fr.Diagnostics, fr.Coverage = exactFile(snap, f)
+			fr.Diagnostics, fr.Coverage = ruleFile(snap, f)
 		case pkgsnap.RoleTestTarget:
 			fr.Coverage = testFile()
 		}
@@ -90,12 +90,12 @@ func Report(snap *pkgsnap.Snapshot) diag.PackageReport {
 	return rep
 }
 
-// Exact analysis requires package evidence, which excludes test files.
+// Rule-based analysis requires package evidence, which excludes test files.
 func testFile() []diag.Coverage {
 	var coverage []diag.Coverage
-	for _, class := range diag.ExactClasses {
+	for _, class := range diag.RuleClasses {
 		coverage = append(coverage, diag.Coverage{
-			Class: class, Origin: diag.OriginExact, Status: diag.StatusUnsupported,
+			Class: class, Origin: diag.OriginRule, Status: diag.StatusUnsupported,
 			Reason: pkgsnap.TestsOutsideEvidence, Items: []diag.CoverageItem{},
 		})
 	}
@@ -113,31 +113,31 @@ func advisoryCoverage() []diag.Coverage {
 	return coverage
 }
 
-// exactFile analyses one target. Every way the analysis can fail becomes error coverage for the classes it affects.
+// ruleFile analyses one target. Every way the analysis can fail becomes error coverage for the classes it affects.
 // The other classes of the file and the other files of the package are still reported.
-func exactFile(snap *pkgsnap.Snapshot, f pkgsnap.File) ([]diag.Diagnostic, []diag.Coverage) {
+func ruleFile(snap *pkgsnap.Snapshot, f pkgsnap.File) ([]diag.Diagnostic, []diag.Coverage) {
 	findings, failed := analyse(snap, f)
 
 	diagnostics := []diag.Diagnostic{}
-	for _, class := range diag.ExactClasses {
+	for _, class := range diag.RuleClasses {
 		for _, s := range findings[class] {
 			diagnostics = append(diagnostics, diag.Diagnostic{
 				Class:         class,
-				Origin:        diag.OriginExact,
+				Origin:        diag.OriginRule,
 				Path:          f.Path,
 				SourceSHA256:  f.SHA256,
 				ContextDigest: snap.Context.Digest(),
 				Span:          s,
 				Message:       classNames[class],
-				Backend:       exactBackend,
+				Backend:       ruleBackend,
 			})
 		}
 	}
 	sort.SliceStable(diagnostics, func(i, j int) bool { return diagnostics[i].Span.Start < diagnostics[j].Span.Start })
 
 	var coverage []diag.Coverage
-	for _, class := range diag.ExactClasses {
-		c := diag.Coverage{Class: class, Origin: diag.OriginExact, Status: diag.StatusChecked, Items: []diag.CoverageItem{}}
+	for _, class := range diag.RuleClasses {
+		c := diag.Coverage{Class: class, Origin: diag.OriginRule, Status: diag.StatusChecked, Items: []diag.CoverageItem{}}
 		switch {
 		case failed[class] != "":
 			c.Status, c.Reason = diag.StatusError, failed[class]
@@ -154,8 +154,8 @@ func exactFile(snap *pkgsnap.Snapshot, f pkgsnap.File) ([]diag.Diagnostic, []dia
 	return diagnostics, append(coverage, advisoryCoverage()...)
 }
 
-// analyse runs the exact analyzer over one target and guards its spans. A failure to build the instance or to analyse
-// it fails every exact class.
+// analyse runs the rule-based analyzer over one target and guards its spans. A failure to build the instance or to
+// analyse it fails every rule class.
 func analyse(snap *pkgsnap.Snapshot, f pkgsnap.File) (map[string][]diag.Span, map[string]string) {
 	inst, err := bind(snap, f)
 	if err != nil {
@@ -180,8 +180,8 @@ func judge(inst *instance.Instance) (map[string][]diag.Span, map[string]string) 
 
 func failAll(err error) (map[string][]diag.Span, map[string]string) {
 	failed := map[string]string{}
-	for _, class := range diag.ExactClasses {
-		failed[class] = fmt.Sprintf("exact analysis failed: %v", err)
+	for _, class := range diag.RuleClasses {
+		failed[class] = fmt.Sprintf("rule-based analysis failed: %v", err)
 	}
 	return nil, failed
 }

@@ -77,7 +77,8 @@ def test_serve_answers_the_fixture_request_with_the_bundle_identity(
     trace.mkdir()
     done = _run(
         "serve", "--bundle", str(bundles["S"]), "--selector", str(go_stave()),
-        "--threads", "2", "--trace-dir", str(trace), stdin=request,
+        "--check-routing", "all", "--threads", "2", "--trace-dir", str(trace),
+        stdin=request,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr.decode()
     assert done.stdout.count(b"\n") == 1
@@ -91,6 +92,21 @@ def test_serve_answers_the_fixture_request_with_the_bundle_identity(
     }  # fmt: skip
     (report,) = trace.iterdir()
     assert json.loads(report.read_text())["threads"]["intra_op"] == 2
+
+
+def test_serve_answers_for_tf_dc_and_rp_by_default(
+    tmp_path: Path, bundles: dict[str, Path]
+) -> None:
+    pkg = copy_fixture_package(tmp_path)
+    done = _run(
+        "serve", "--bundle", str(bundles["S"]), "--selector", str(go_stave()),
+        stdin=_request(pkg / "demo.go", pkg / "demo_test.go"),
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr.decode()
+    response = json.loads(done.stdout)
+    assert response["classes"] == ["TF", "DC", "RP"]
+    assert [f["classes"] for f in response["files"]] == [["DC", "RP"], ["TF"]]
+    assert {p["class"] for p in response["predictions"]} == {"TF", "DC", "RP"}
 
 
 def test_serve_refuses_a_malformed_request_before_loading(

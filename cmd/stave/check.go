@@ -60,7 +60,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		reps  []diag.PackageReport
 	)
 	for _, g := range groups {
-		snap, rep, err := cfg.Exact(g.dir, g.only)
+		snap, rep, err := cfg.Rules(g.dir, g.only)
 		if err != nil {
 			fmt.Fprintf(stderr, "stave check: %v\n", err)
 			code = exitFailure
@@ -167,13 +167,13 @@ func writeText(w io.Writer, g group, snap *pkgsnap.Snapshot, rep diag.PackageRep
 			fmt.Fprintf(w, "%s:%d:%d: %s %s: %s%s\n", path, line, col, d.Class, d.Origin, d.Message, provenance(d))
 		}
 
-		// Exact and learned classes share labels, so coverage must name the origin.
+		// Rule-based and learned classes share labels, so coverage must name the origin.
 		summary := map[string][]string{}
 		for _, c := range f.Coverage {
 			summary[c.Origin] = append(summary[c.Origin], c.Class+"="+c.Status)
 		}
 		fmt.Fprintf(w, "%s: coverage: %s %s; %s %s\n", path,
-			diag.OriginExact, strings.Join(summary[diag.OriginExact], " "),
+			diag.OriginRule, strings.Join(summary[diag.OriginRule], " "),
 			diag.OriginAdvisory, strings.Join(summary[diag.OriginAdvisory], " "))
 		for _, c := range f.Coverage {
 			if line := diag.Candidates(c, advised(f, c.Class)); line != "" {

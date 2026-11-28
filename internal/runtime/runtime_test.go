@@ -289,17 +289,17 @@ func TestPythonHonoursTheTestOverride(t *testing.T) {
 
 func TestArgvRunsServeOnTheBundleWithThisExecutableAsSelector(t *testing.T) {
 	data := t.TempDir()
-	if _, err := Argv(data, "b", "stave", nil); !errors.Is(err, ErrNotSetUp) {
+	if _, err := Argv(data, "b", "stave", "split", nil); !errors.Is(err, ErrNotSetUp) {
 		t.Errorf("Argv without a runtime: %v; want ErrNotSetUp", err)
 	}
 	t.Setenv("STAVE_RUNTIME_PYTHON", "py")
-	argv, err := Argv(data, "bundle dir", "/bin/stave", nil)
-	if want := []string{"py", "-I", "-m", "stave_infer", "serve", "--bundle", "bundle dir", "--selector", "/bin/stave"}; err != nil || !slices.Equal(argv, want) {
+	argv, err := Argv(data, "bundle dir", "/bin/stave", "split", nil)
+	if want := []string{"py", "-I", "-m", "stave_infer", "serve", "--bundle", "bundle dir", "--selector", "/bin/stave", "--check-routing", "split"}; err != nil || !slices.Equal(argv, want) {
 		t.Errorf("Argv = %q, %v; want %q", argv, err, want)
 	}
 	three := 3
-	argv, _ = Argv(data, "b", "s", &three)
-	if !slices.Equal(argv[len(argv)-2:], []string{"--threads", "3"}) {
+	argv, _ = Argv(data, "b", "s", "all", &three)
+	if !slices.Equal(argv[len(argv)-4:], []string{"--check-routing", "all", "--threads", "3"}) {
 		t.Errorf("Argv with threads = %q", argv)
 	}
 }

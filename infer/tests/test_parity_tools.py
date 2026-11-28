@@ -274,11 +274,11 @@ def _report(digest: str = "c1") -> dict[str, Any]:
                 "path": "/w/r/a.go",
                 "role": "target",
                 "diagnostics": [
-                    diag("P1", "exact", 10, None),
+                    diag("P1", "rule", 10, None),
                     diag("P1", "advisory", 10, 8.3),
                 ],
                 "coverage": [
-                    {"class": "P1", "origin": "exact", "items": []},
+                    {"class": "P1", "origin": "rule", "items": []},
                     {
                         "class": "P1",
                         "origin": "advisory",

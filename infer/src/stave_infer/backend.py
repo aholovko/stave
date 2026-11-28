@@ -1,7 +1,9 @@
 """Map served rows onto `stave-advisory-v1`.
 
-Test files serve TF only; other files serve P1, P2, P3, DC and RP. Each record declares its classes so consumers
-can distinguish unchecked classes from negative predictions. Scores are raw float32 logits, not probabilities.
+Test files serve TF only; other files serve P1, P2, P3, DC and RP. Under `split` check routing, the default, P1, P2
+and P3 are not served: no source is prepared for them, and they are left to the rule-based checks. Each record
+declares its classes so consumers can distinguish unchecked classes from negative predictions. Scores are raw float32
+logits, not probabilities.
 P2 carries the selector's context digest so the harness can reject advice from a different package snapshot.
 `backend.id` is the bundle id and `digest` the SHA-256 of `model.pt`, so a report names the model that produced it.
 """
@@ -19,6 +21,7 @@ from stave_infer.request import SCHEMA, RequestFile, parse_request
 
 TASKS = bundle.TASKS
 PACKAGE_TASKS = ("P1", "P2", "P3", "DC", "RP")
+ROUTED_TASKS = {"all": TASKS, "split": ("TF", "DC", "RP")}
 
 
 def _record(file: RequestFile, status: str, reason: str | None) -> dict[str, Any]:
@@ -118,10 +121,12 @@ def respond(
     loaded: serving.Loaded,
     manifest: bundle.Manifest,
     selector: Sequence[str],
+    check_routing: str = "split",
     trace_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Answer one request with one response. Raise ValueError or OSError when none can be given."""
     requested = parse_request(request)
+    served_tasks = ROUTED_TASKS[check_routing]
     records: dict[int, dict[str, Any]] = {}
     sources: list[serving.Source] = []
     owners: list[int] = []
@@ -140,6 +145,8 @@ def respond(
             continue
         tasks = ("TF",) if file.path.endswith("_test.go") else PACKAGE_TASKS
         for task in tasks:
+            if task not in served_tasks:
+                continue
             path = Path(file.path)
             sources.append(serving.Source(
                 task, path, f"f{i}",
@@ -166,7 +173,7 @@ def respond(
             "digest": manifest.model.sha256,
             "detail": f"variant {manifest.variant}, seed {manifest.seed}, thresholds {thresholds}",
         },
-        "classes": list(TASKS),
+        "classes": list(served_tasks),
         "files": [records[i] for i in range(len(requested))],
         "predictions": [
             p for i in range(len(requested)) for p in predictions.get(i, [])

@@ -16,7 +16,7 @@ func (o *options) configure(dataDir, selfExe string) func() harness.Config {
 	return func() harness.Config { return o.resolve(dataDir, selfExe) }
 }
 
-// Missing model prerequisites disable advice with a reason while preserving exact analysis.
+// Missing model prerequisites disable advice with a reason while preserving rule-based analysis.
 func (o *options) resolve(dataDir, selfExe string) harness.Config {
 	conf, confErr := app.DefaultConfig(), error(nil)
 	if dataDir != "" {
@@ -61,7 +61,7 @@ func (o *options) resolve(dataDir, selfExe string) harness.Config {
 	if err != nil {
 		return disabled(err.Error())
 	}
-	argv, err := runtime.Argv(dataDir, dir, selfExe, conf.Threads)
+	argv, err := runtime.Argv(dataDir, dir, selfExe, o.routing, conf.Threads)
 	if errors.Is(err, runtime.ErrNotSetUp) {
 		return disabled(runtime.ErrNotSetUp.Error())
 	}

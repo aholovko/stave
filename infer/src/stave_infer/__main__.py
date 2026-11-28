@@ -34,6 +34,12 @@ def _parser() -> argparse.ArgumentParser:
     serve = commands.add_parser("serve", help="answer one request on stdin")
     serve.add_argument("--bundle", type=Path, required=True)
     serve.add_argument("--selector", required=True, help="the stave executable")
+    serve.add_argument(
+        "--check-routing",
+        choices=tuple(backend.ROUTED_TASKS),
+        default="split",
+        help="classes to serve: TF, DC and RP (split, default) or all six (all)",
+    )
     serve.add_argument("--threads", type=_positive)
     serve.add_argument("--trace-dir", type=Path)
     check = commands.add_parser("check-bundle", help="verify and load one bundle")
@@ -60,6 +66,7 @@ def _serve(args: argparse.Namespace) -> None:
         loaded=loaded,
         manifest=manifest,
         selector=[args.selector, "structural"],
+        check_routing=args.check_routing,
         trace_dir=args.trace_dir,
     )
     sys.stdout.write(json.dumps(response, allow_nan=False) + "\n")

@@ -223,10 +223,10 @@ func TestCheckTextPrintsFindingsAtByteColumnsThenCoverage(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	for _, want := range []string{
-		path + ":" + at(t, demoSource, "else") + ": P1 exact: ",
-		path + ":" + at(t, demoSource, `"Bad thing."`) + ": P2 exact: ",
-		path + ":" + at(t, demoSource, "snake_case") + ": P3 exact: ",
-		path + ": coverage: exact P1=checked P2=checked P3=checked; " +
+		path + ":" + at(t, demoSource, "else") + ": P1 rule: ",
+		path + ":" + at(t, demoSource, `"Bad thing."`) + ": P2 rule: ",
+		path + ":" + at(t, demoSource, "snake_case") + ": P3 rule: ",
+		path + ": coverage: rule P1=checked P2=checked P3=checked; " +
 			"advisory P1=disabled P2=disabled P3=disabled TF=disabled DC=disabled RP=disabled",
 		path + ": not judged: P1 P2 P3 TF DC RP advisory disabled: no model installed; run stave setup",
 	} {
@@ -244,7 +244,7 @@ func TestCheckTextPrintsFindingsAtByteColumnsThenCoverage(t *testing.T) {
 	}
 }
 
-// Shared exact and learned labels must still distinguish their origin.
+// Shared rule-based and learned labels must still distinguish their origin.
 func TestCheckTextNamesAnAdvisoryFindingByItsClassID(t *testing.T) {
 	src := []byte(demoSource)
 	snap := &pkgsnap.Snapshot{Files: []pkgsnap.File{{Name: "demo.go", Src: src}}}
@@ -252,9 +252,9 @@ func TestCheckTextNamesAnAdvisoryFindingByItsClassID(t *testing.T) {
 	els := strings.Index(demoSource, "else")
 	learned := &diag.Backend{ID: "six"}
 	rep := diag.PackageReport{Files: []diag.FileReport{{Name: "demo.go", Role: diag.RoleTarget, Diagnostics: []diag.Diagnostic{
-		{Class: "P1", Origin: diag.OriginExact, Span: diag.Span{Start: els}, Message: "m"},
+		{Class: "P1", Origin: diag.OriginRule, Span: diag.Span{Start: els}, Message: "m"},
 		{Class: "P1", Origin: diag.OriginAdvisory, Span: diag.Span{Start: els}, Message: "m", Backend: learned},
-		{Class: "P2", Origin: diag.OriginExact, Span: diag.Span{Start: off}, Message: "m"},
+		{Class: "P2", Origin: diag.OriginRule, Span: diag.Span{Start: off}, Message: "m"},
 		{Class: "P2", Origin: diag.OriginAdvisory, Span: diag.Span{Start: off}, Message: "m", Backend: learned},
 		{Class: "DC", Origin: diag.OriginAdvisory, Span: diag.Span{Start: off}, Message: "m", Backend: learned},
 	}}}}
@@ -265,8 +265,8 @@ func TestCheckTextNamesAnAdvisoryFindingByItsClassID(t *testing.T) {
 	file := filepath.Join("pkg", "demo.go") + ":"
 	pos := file + at(t, demoSource, `"Bad thing."`)
 	for _, want := range []string{
-		file + at(t, demoSource, "else") + ": P1 exact: m\n", file + at(t, demoSource, "else") + ": P1 advisory: m [six]\n",
-		pos + ": P2 exact: m\n", pos + ": P2 advisory: m [six]\n", pos + ": DC advisory: m [six]\n",
+		file + at(t, demoSource, "else") + ": P1 rule: m\n", file + at(t, demoSource, "else") + ": P1 advisory: m [six]\n",
+		pos + ": P2 rule: m\n", pos + ": P2 advisory: m [six]\n", pos + ": DC advisory: m [six]\n",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q\n%s", want, out.String())
@@ -287,7 +287,7 @@ func TestCheckStatesWhatItDidNotJudge(t *testing.T) {
 		t.Fatalf("exit %d: an incomplete context is a stated limit, not a failure", code)
 	}
 	for _, want := range []string{
-		filepath.Join(dir, "demo.go") + ": not judged: P2 exact unsupported: incomplete package context",
+		filepath.Join(dir, "demo.go") + ": not judged: P2 rule unsupported: incomplete package context",
 		"broken.go: parse-error",
 		filepath.Join(dir, "zz_generated.go") + ": not analysed (context-only): generated file",
 		filepath.Join(dir, "broken.go") + ": not analysed (context-only): parse-error",
@@ -296,7 +296,7 @@ func TestCheckStatesWhatItDidNotJudge(t *testing.T) {
 			t.Errorf("stdout lacks %q\n%s", want, stdout)
 		}
 	}
-	if strings.Contains(stdout, ": P2 exact: ") {
+	if strings.Contains(stdout, ": P2 rule: ") {
 		t.Errorf("P2 was reported under an incomplete context:\n%s", stdout)
 	}
 }
@@ -326,7 +326,7 @@ func TestCheckJSONIsOneReportObjectPerPackage(t *testing.T) {
 		t.Errorf("file = %s role %s, %d coverage, %d diagnostics", f.SHA256, f.Role, len(f.Coverage), len(f.Diagnostics))
 	}
 	// The wire names are the contract, so they are checked as text.
-	for _, key := range []string{`"source_sha256":`, `"context_digest":`, `"span":{"start":`, `"origin":"exact"`, `"backend":{"id":"stave-exact"`, `"score":null`, `"incomplete":[]`, `"items":[]`} {
+	for _, key := range []string{`"source_sha256":`, `"context_digest":`, `"span":{"start":`, `"origin":"rule"`, `"backend":{"id":"stave-rules"`, `"score":null`, `"incomplete":[]`, `"items":[]`} {
 		if !strings.Contains(lines[0], key) {
 			t.Errorf("JSON lacks %s\n%s", key, lines[0])
 		}
@@ -359,7 +359,7 @@ func TestCheckingAFileUsesItsSiblingsAsContextOnly(t *testing.T) {
 	})
 
 	code, stdout, _ := stave(t, "check", "-goos", "linux", "-goarch", "amd64", filepath.Join(dir, "demo.go"))
-	if code != 0 || !strings.Contains(stdout, "demo.go:"+at(t, src, `"Bad thing."`)+": P2 exact") || strings.Contains(stdout, "sibling.go") {
+	if code != 0 || !strings.Contains(stdout, "demo.go:"+at(t, src, `"Bad thing."`)+": P2 rule") || strings.Contains(stdout, "sibling.go") {
 		t.Errorf("exit %d; want demo.go's finding and nothing about the sibling:\n%s", code, stdout)
 	}
 
@@ -368,7 +368,7 @@ func TestCheckingAFileUsesItsSiblingsAsContextOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, stdout, _ = stave(t, "check", "-goos", "linux", "-goarch", "amd64", filepath.Join(dir, "demo.go"))
-	if code != 0 || strings.Contains(stdout, "P2 exact: ") {
+	if code != 0 || strings.Contains(stdout, "P2 rule: ") {
 		t.Errorf("exit %d; a shadowing sibling must remove the finding:\n%s", code, stdout)
 	}
 }
@@ -429,7 +429,7 @@ func TestCheckWithACommandBackendEndToEnd(t *testing.T) {
 	check := func(mode string) (int, string, string) {
 		return stave(t, "check", "-goos", "linux", "-goarch", "amd64", "-advisory", "command", "-advisory-cmd", helperArgv(t, mode), dir)
 	}
-	exactLine := filepath.Join(dir, "demo.go") + ":" + at(t, demoSource, "else") + ": P1 exact: "
+	ruleLine := filepath.Join(dir, "demo.go") + ":" + at(t, demoSource, "else") + ": P1 rule: "
 
 	code, stdout, stderr := check("echo")
 	if code != 0 || stderr != "" {
@@ -439,8 +439,8 @@ func TestCheckWithACommandBackendEndToEnd(t *testing.T) {
 	if !strings.Contains(stdout, advice) || !strings.Contains(stdout, "helper-dc") || !strings.Contains(stdout, "DC=checked") || !strings.Contains(stdout, "RP=unsupported") {
 		t.Errorf("stdout lacks the advisory finding, its backend, or its coverage:\n%s", stdout)
 	}
-	if !strings.Contains(stdout, exactLine) {
-		t.Errorf("stdout lacks the exact finding:\n%s", stdout)
+	if !strings.Contains(stdout, ruleLine) {
+		t.Errorf("stdout lacks the rule-based finding:\n%s", stdout)
 	}
 	if want := filepath.Join(dir, "demo.go") + ": DC: 1 candidate reported, 1 advised"; !strings.Contains(stdout, want) {
 		t.Errorf("stdout lacks the candidate count line %q:\n%s", want, stdout)
@@ -451,8 +451,8 @@ func TestCheckWithACommandBackendEndToEnd(t *testing.T) {
 		if code != 1 || !strings.Contains(stderr, "advisory") {
 			t.Errorf("%s: exit %d, stderr %q; want exit 1 naming the advisory failure", mode, code, stderr)
 		}
-		if !strings.Contains(stdout, exactLine) || !strings.Contains(stdout, "DC=error") || strings.Contains(stdout, "DC advisory:") {
-			t.Errorf("%s: the exact output must survive and no advice may be reported:\n%s", mode, stdout)
+		if !strings.Contains(stdout, ruleLine) || !strings.Contains(stdout, "DC=error") || strings.Contains(stdout, "DC advisory:") {
+			t.Errorf("%s: the rule-based output must survive and no advice may be reported:\n%s", mode, stdout)
 		}
 		if strings.Contains(stdout, "candidate") {
 			t.Errorf("%s: a count was stated for a failed exchange:\n%s", mode, stdout)
@@ -477,8 +477,8 @@ func TestCheckAnalysesTestFilesOnlyWithTests(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	for _, want := range []string{
-		path + ": coverage: exact P1=unsupported P2=unsupported P3=unsupported; advisory P1=disabled",
-		path + ": not judged: P1 P2 P3 exact unsupported: test files lie outside the retained evidence",
+		path + ": coverage: rule P1=unsupported P2=unsupported P3=unsupported; advisory P1=disabled",
+		path + ": not judged: P1 P2 P3 rule unsupported: test files lie outside the retained evidence",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("with -tests stdout lacks %q:\n%s", want, stdout)

@@ -111,7 +111,7 @@ type status struct {
 }
 
 const (
-	stateRunning     = "running"      // exact findings published, advisory exchange pending
+	stateRunning     = "running"      // rule-based findings published, advisory exchange pending
 	stateComplete    = "complete"     // everything for this version is published
 	stateUnsaved     = "unsaved"      // the buffer is not the saved file, so nothing is analysed
 	stateNotAnalysed = "not-analysed" // the document is not a target
@@ -289,7 +289,7 @@ func (s *server) notification(method string, params json.RawMessage) {
 
 func (s *server) state() {
 	if cfg := s.configure(); cfg.Provider == nil {
-		s.log(logInfo, "advisory analysis is disabled; exact classes P1-P3 only")
+		s.log(logInfo, "advisory analysis is disabled; rule-based checks P1-P3 only")
 	} else {
 		s.log(logInfo, "advisory provider: %s", providerName(cfg.Provider))
 	}
@@ -432,7 +432,7 @@ func (s *server) current(d *document, version int, id identity) bool {
 }
 
 // summarize keeps completion separate from coverage: an unjudged class must not look clean.
-// running names the pending provider because the exact report still contains placeholder advisory coverage.
+// running names the pending provider because the rule-based report still contains placeholder advisory coverage.
 func (s *server) summarize(rep diag.PackageReport, name string, running string) (state, summary string, detail []string) {
 	var fr diag.FileReport
 	for _, f := range rep.Files {
@@ -440,19 +440,20 @@ func (s *server) summarize(rep diag.PackageReport, name string, running string) 
 			fr = f
 		}
 	}
-	exact, advisedBy := 0, map[string]int{}
+	byRule, advisedBy := 0, map[string]int{}
 	for _, d := range fr.Diagnostics {
-		if d.Origin == diag.OriginExact {
-			exact++
+		if d.Origin == diag.OriginRule {
+			byRule++
 		} else {
 			advisedBy[d.Class]++
 		}
 	}
-	var exactCov, advisoryCov []diag.Coverage
+	var ruleCov, advisoryCov []diag.Coverage
 	for _, c := range fr.Coverage {
 		switch {
-		case c.Origin == diag.OriginExact:
-			exactCov = append(exactCov, c)
+		case inapplicable(fr.Role, c):
+		case c.Origin == diag.OriginRule:
+			ruleCov = append(ruleCov, c)
 		case rep.Advisory.Status == diag.AdvisoryOK && !slices.Contains(rep.Advisory.Classes, c.Class):
 			// An unserved class says nothing about this file.
 		default:
@@ -462,14 +463,16 @@ func (s *server) summarize(rep diag.PackageReport, name string, running string) 
 
 	state = stateComplete
 	summary = plural(len(fr.Diagnostics), "finding")
-	detail = []string{"P1–P3 exact: " + plural(exact, "finding")}
-	detail = append(detail, diag.NotJudged(exactCov)...)
-	if failed := inError(exactCov); len(failed) > 0 {
-		state = stateFailed
-		summary += "; " + strings.Join(failed, " ") + " exact error"
+	if len(ruleCov) > 0 {
+		detail = append(detail, "P1–P3 rule: "+plural(byRule, "finding"))
 	}
-	if unjudged := notJudged(exactCov); len(unjudged) > 0 {
-		summary += "; " + strings.Join(unjudged, " ") + " exact not judged"
+	detail = append(detail, diag.NotJudged(ruleCov)...)
+	if failed := inError(ruleCov); len(failed) > 0 {
+		state = stateFailed
+		summary += "; " + strings.Join(failed, " ") + " rule error"
+	}
+	if unjudged := notJudged(ruleCov); len(unjudged) > 0 {
+		summary += "; " + strings.Join(unjudged, " ") + " rule not judged"
 	}
 
 	switch {
@@ -549,8 +552,14 @@ func abbrev(hash string) string {
 	return hash
 }
 
-// File-specific coverage gaps belong in diagnostics. Disabled or unserved classes belong in logs because they say
-// nothing about this particular file.
+// inapplicable reports a class that does not apply to this kind of file: TF belongs to test files, the other classes
+// to the rest. Entries with a reported candidate, or with an error, are kept.
+func inapplicable(role string, c diag.Coverage) bool {
+	return (c.Class == "TF") != (role == diag.RoleTestTarget) && !c.Reported && c.Status != diag.StatusError
+}
+
+// File-specific coverage gaps belong in diagnostics. Disabled, unserved and inapplicable classes are left out because
+// they say nothing about this particular file.
 func (s *server) render(text []byte, pkgSpan [2]int, rep diag.PackageReport, name string) []lspDiagnostic {
 	ix := newLineIndex(text, s.enc)
 	out := []lspDiagnostic{}
@@ -562,7 +571,7 @@ func (s *server) render(text []byte, pkgSpan [2]int, rep diag.PackageReport, nam
 	}
 	for i := range fr.Diagnostics {
 		d := &fr.Diagnostics[i]
-		// Exact and learned P1-P3 share labels, so the message also names the origin.
+		// Rule-based and learned P1-P3 share labels, so the message also names the origin.
 		item := lspDiagnostic{
 			Range: ix.lspRange(d.Span.Start, d.Span.End), Severity: 2,
 			Code: d.Class, Source: "stave", Message: d.Message, Data: d,
@@ -578,7 +587,7 @@ func (s *server) render(text []byte, pkgSpan [2]int, rep diag.PackageReport, nam
 			}
 			item.Message += ")"
 		} else {
-			item.Message += " (exact)"
+			item.Message += " (rule)"
 		}
 		out = append(out, item)
 	}
@@ -587,8 +596,8 @@ func (s *server) render(text []byte, pkgSpan [2]int, rep diag.PackageReport, nam
 	for _, c := range fr.Coverage {
 		switch {
 		case c.Status == diag.StatusChecked || c.Status == diag.StatusDisabled:
+		case inapplicable(fr.Role, c):
 		case c.Origin == diag.OriginAdvisory && rep.Advisory.Status == diag.AdvisoryOK && !slices.Contains(rep.Advisory.Classes, c.Class):
-			s.once("unserved\x00"+rep.Advisory.Provider+"\x00"+c.Class, logInfo, "the %s advisory provider does not serve %s", rep.Advisory.Provider, c.Class)
 		default:
 			gaps = append(gaps, c)
 		}
